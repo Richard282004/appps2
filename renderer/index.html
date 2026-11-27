@@ -2,13 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: https://raw.githubusercontent.com" />
   <title>OPL Transfer</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header>
-    <div class="brand">OPL <span>Transfer</span></div>
+    <div class="brand"><img src="img/icon.png" alt="" /> OPL <span>Transfer</span></div>
     <div class="paths">
       <button class="path" id="libBtn" title="Cambiar carpeta de juegos"><small>Juegos en el PC</small><b id="libPath">—</b></button>
       <span class="arrow">→</span>
@@ -39,6 +39,10 @@
           <option value="size">Más pesados</option>
           <option value="sizeAsc">Más livianos</option>
         </select>
+        <div class="seg" id="viewSeg">
+          <button data-view="list" title="Lista">☰</button>
+          <button data-view="grid" title="Carátulas">▦</button>
+        </div>
         <button class="ghost" id="selAll">Marcar visibles</button>
         <button class="ghost" id="selNone">Desmarcar</button>
       </div>
@@ -99,7 +103,10 @@
         <button class="ghost" id="checkUpdBtn">Buscar actualizaciones</button>
         <button class="ghost" id="oplExeBtn2">Ruta de OPL Manager</button>
       </div>
-      <button class="link" id="logsBtn">Abrir registro de errores</button>
+      <div class="row">
+        <button class="link" id="logsBtn">Abrir registro de errores</button>
+        <button class="link" id="resetUpdBtn">Volver a la versión original</button>
+      </div>
       <div class="msg" id="setMsg"></div>
       <div class="row end"><button class="primary" id="settingsClose">Cerrar</button></div>
     </div>
@@ -115,6 +122,8 @@
       </div>
     </div>
   </div>
+
+  <div class="toasts" id="toasts"></div>
 
   <script src="app.js"></script>
 </body>

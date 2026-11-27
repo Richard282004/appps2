@@ -99,3 +99,42 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .drive:hover { border-color: var(--accent); }
 .drive small { color: var(--muted); }
 .drive .tag { justify-self: end; }
+
+/* ---- 1.4 visual ---- */
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand img { width: 26px; height: 26px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { background: var(--panel2); padding: 0 11px; color: var(--muted); }
+.seg button.on { background: var(--accent); color: #fff; }
+.cover { width: 34px; height: 48px; border-radius: 4px; object-fit: cover; background: linear-gradient(135deg, #252a34, #1a1d24); display: block; }
+.cover.ph { display: grid; place-items: center; color: #3a4150; font-size: 15px; font-weight: 700; }
+.item { grid-template-columns: 22px 34px 1fr 110px 46px 74px 120px; transition: background .12s; }
+.item .name b { font-weight: 500; }
+
+.list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 14px; padding: 14px; align-content: start; }
+.card-g { position: relative; border-radius: 10px; cursor: pointer; user-select: none; transition: transform .12s; }
+.card-g:hover { transform: translateY(-2px); }
+.card-g .img { position: relative; aspect-ratio: 3 / 4.2; border-radius: 9px; overflow: hidden; border: 2px solid transparent; background: linear-gradient(135deg, #252a34, #1a1d24); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.card-g.sel .img { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(61,123,253,.35); }
+.card-g .img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-g .img .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; color: var(--muted); font-size: 12px; }
+.card-g .chk { position: absolute; top: 7px; left: 7px; width: 22px; height: 22px; border-radius: 6px; background: rgba(0,0,0,.55); display: grid; place-items: center; font-size: 13px; color: transparent; }
+.card-g.sel .chk { background: var(--accent); color: #fff; }
+.card-g .badge { position: absolute; bottom: 7px; right: 7px; font-size: 10px; padding: 2px 7px; border-radius: 99px; background: rgba(0,0,0,.65); }
+.card-g .badge.ok { color: var(--ok); }
+.card-g .badge.bad { color: var(--bad); }
+.card-g .t { margin-top: 7px; font-size: 12.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-g .m { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.card-g.disabled { opacity: .55; cursor: default; }
+.card-g.disabled:hover { transform: none; }
+
+.usbItem { grid-template-columns: 26px 1fr 16px auto; }
+.usbItem img, .usbItem .mini { width: 26px; height: 36px; border-radius: 3px; object-fit: cover; background: #252a34; }
+
+.toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+.toast { background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px; max-width: 360px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.4); animation: tin .2s ease-out; }
+.toast.err { border-left-color: var(--bad); }
+.toast.ok { border-left-color: var(--ok); }
+@keyframes tin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.list::-webkit-scrollbar, .usbList::-webkit-scrollbar { width: 10px; }
+.list::-webkit-scrollbar-thumb, .usbList::-webkit-scrollbar-thumb { background: #2c323d; border-radius: 99px; border: 2px solid var(--panel); }

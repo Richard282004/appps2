@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
-  "file": "app-1.3.0.asar",
-  "sha256": "f4ea8492d0b773e522576ed117e0af7028e24f4941bee255c3d40959aa7efb38",
-  "notes": "Detecta el pendrive solo, verifica las copias, muestra tiempo restante y más"
+  "version": "1.4.0",
+  "file": "app-1.4.0.asar",
+  "sha256": "4250b374a2a8dca212c02766166f1e07c7929366b3a26f9a12b04328e5eca7b0",
+  "notes": "Carátulas en la lista, vista en cuadrícula, ícono nuevo y actualizador más seguro"
 }

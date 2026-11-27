@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('api', {
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
+  resetUpdates: () => ipcRenderer.invoke('update:reset'),
+  updateStatus: () => ipcRenderer.invoke('update:status'),
   version: () => ipcRenderer.invoke('app:version'),
   listDrives: () => ipcRenderer.invoke('drives:list'),
   openLogs: () => ipcRenderer.invoke('logs:open'),

@@ -1,5 +1,12 @@
 # Cambios
 
+## 1.4.0
+- Carátulas en la lista de juegos y nueva vista en cuadrícula (☰ / ▦).
+- Ícono propio, notificaciones, miniaturas en la lista del pendrive.
+- Actualizador nuevo: las versiones se guardan en %APPDATA% y se verifican con sha256; ya no usa scripts .cmd ni modifica archivos del programa. Si una actualización falla al cargar, vuelve sola a la versión original.
+- Opción "Volver a la versión original" en Configuración.
+- El .exe ahora trae ícono, editor, versión y descripción.
+
 ## 1.3.0
 - Detección automática de pendrives (muestra formato y espacio libre); si el guardado no está, busca uno con OPL.
 - Verificación de tamaño al terminar cada copia; mensajes claros si se llena el pendrive o hay error de lectura.

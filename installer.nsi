@@ -1,10 +1,23 @@
 Unicode true
 !include "MUI2.nsh"
+!ifndef VERSION
+  !define VERSION "1.4.0"
+!endif
 Name "OPL Transfer"
-OutFile "dist\OPL-Transfer-Setup-1.0.0.exe"
+BrandingText "OPL Transfer ${VERSION} - Richard Lagos"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey /LANG=1034 "ProductName" "OPL Transfer"
+VIAddVersionKey /LANG=1034 "CompanyName" "Richard Lagos"
+VIAddVersionKey /LANG=1034 "FileDescription" "Instalador de OPL Transfer"
+VIAddVersionKey /LANG=1034 "LegalCopyright" "(c) 2026 Richard Lagos"
+VIAddVersionKey /LANG=1034 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1034 "ProductVersion" "${VERSION}"
+OutFile "dist\OPL-Transfer-Setup-${VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\OPL Transfer"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+!define MUI_ICON "build\icon.ico"
+!define MUI_UNICON "build\icon.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -26,7 +39,7 @@ Section "Instalar"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OPLTransfer" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OPLTransfer" "DisplayIcon" "$INSTDIR\OPL Transfer.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OPLTransfer" "Publisher" "Richard"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OPLTransfer" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OPLTransfer" "DisplayVersion" "${VERSION}"
 SectionEnd
 Section "Uninstall"
   RMDir /r "$INSTDIR"

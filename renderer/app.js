@@ -3,6 +3,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const gb = (b) => (b == null ? '—' : b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`);
 
 let settings = {};
+let view = 'list';
+const coverUrl = (id) => id ? `https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/${id.replace('_', '-').replace('.', '')}.jpg` : null;
 let library = [];
 let usb = { games: [] };
 const selected = new Set();
@@ -36,13 +38,29 @@ function renderLibrary() {
   else if (so === 'sizeAsc') items.sort((a, b) => a.size - b.size);
   $('libCount').textContent = `${items.length} de ${library.length} juegos · ${selected.size} marcados`;
   if (!items.length) { $('libList').innerHTML = '<div class="empty">No hay juegos que coincidan.</div>'; return; }
+  const grid = view === 'grid';
+  $('libList').classList.toggle('grid', grid);
   $('libList').innerHTML = items.map((it) => {
     const st = status(it);
     const sel = selected.has(it.path);
+    const url = coverUrl(it.id);
+    if (grid) {
+      return `<div class="card-g ${sel ? 'sel' : ''} ${st.pick ? '' : 'disabled'}" data-path="${esc(it.path)}" title="${esc(it.file)}">
+        <div class="img">
+          <div class="ph">${esc(it.name)}</div>
+          ${url ? `<img loading="lazy" src="${url}" alt="" />` : ''}
+          <span class="chk">✓</span>
+          ${st.text ? `<span class="badge ${st.cls}">${esc(st.text)}</span>` : ''}
+        </div>
+        <div class="t">${esc(it.name)}</div>
+        <div class="m">${it.supported ? (it.dvd ? 'DVD' : 'CD') + ' · ' : ''}${gb(it.size)}</div>
+      </div>`;
+    }
     const sub = it.folder || it.file !== `${it.name}${it.ext}` ? `<small>${esc(it.folder ? `${it.folder}\\${it.file}` : it.file)}</small>` : '';
     return `<div class="item ${sel ? 'sel' : ''} ${st.pick ? '' : 'disabled'}" data-path="${esc(it.path)}">
       <input type="checkbox" ${sel ? 'checked' : ''} ${st.pick ? '' : 'disabled'} tabindex="-1" />
-      <div class="name">${esc(it.name)}${sub}</div>
+      ${url ? `<img class="cover" loading="lazy" src="${url}" alt="" />` : `<span class="cover ph">?</span>`}
+      <div class="name"><b>${esc(it.name)}</b>${sub}</div>
       <span class="mono">${esc(it.id || '')}</span>
       <span class="tag cd">${it.supported ? (it.dvd ? 'DVD' : 'CD') : ''}</span>
       <span class="mono right">${gb(it.size)}</span>
@@ -82,6 +100,7 @@ function renderUsb() {
   $('usbList').innerHTML = usb.games.length
     ? usb.games.sort((a, b) => a.file.localeCompare(b.file)).map((g, i) => `
       <div class="usbItem" title="${esc(g.dir)}\\${esc(g.file)}">
+        ${g.id ? `<img loading="lazy" src="${coverUrl(g.id)}" alt="" />` : '<span class="mini"></span>'}
         <span class="dot ${g.cover ? 'ok' : ''}" title="${g.cover ? 'Con carátula' : 'Sin carátula'}"></span>
         <span class="n">${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''))}</span>
         <button class="del" data-i="${i}" title="Borrar del pendrive">✕</button>
@@ -90,6 +109,20 @@ function renderUsb() {
 }
 
 function setMsg(t, err = false) { $('msg').textContent = t; $('msg').classList.toggle('err', err); }
+function toast(t, type = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = t;
+  $('toasts').appendChild(el);
+  setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 4500);
+}
+// carátula que no existe → se queda el texto de respaldo
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || img.closest('.brand')) return;
+  if (img.classList.contains('cover')) { const ph = document.createElement('span'); ph.className = 'cover ph'; ph.textContent = '?'; img.replaceWith(ph); }
+  else img.remove();
+}, true);
 
 async function loadAll() {
   $('libPath').textContent = settings.libraryDir;
@@ -114,12 +147,23 @@ async function save() { await window.api.setSettings(settings); }
 
 // ---------- eventos ----------
 $('libList').addEventListener('click', (e) => {
-  const row = e.target.closest('.item');
+  const row = e.target.closest('.item, .card-g');
   if (!row || row.classList.contains('disabled')) return;
   const p = row.dataset.path;
   selected.has(p) ? selected.delete(p) : selected.add(p);
-  renderLibrary(); renderUsb();
+  const on = selected.has(p);
+  row.classList.toggle('sel', on);
+  const cb = row.querySelector('input[type=checkbox]');
+  if (cb) cb.checked = on;
+  $('libCount').textContent = $('libCount').textContent.replace(/\d+ marcados/, `${selected.size} marcados`);
+  renderUsb();
 });
+function setView(v) {
+  view = v;
+  document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  settings.view = v; save(); renderLibrary();
+}
+$('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
 $('search').addEventListener('input', renderLibrary);
 $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
@@ -189,6 +233,7 @@ $('coversBtn').onclick = async () => {
   $('coversBtn').disabled = true;
   const r = await window.api.downloadCovers(ids, settings.oplRoot);
   $('coversBtn').disabled = false;
+  toast(`Carátulas: ${r.ok} descargadas, ${r.notfound} no encontradas`, 'ok');
   setMsg(`Carátulas: ${r.ok} descargadas, ${r.notfound} no encontradas${r.error ? `, ${r.error} con error` : ''}.`);
   refreshUsb();
 };
@@ -208,6 +253,7 @@ $('transferBtn').onclick = async () => {
   if (r.error) { $('pTitle').textContent = 'No se pudo copiar'; $('pResults').innerHTML = `<div class="bad">${esc(r.error)}</div>`; return; }
   const ok = r.results.filter((x) => x.status === 'ok').length;
   $('pTitle').textContent = `Listo: ${ok} de ${r.results.length} juegos copiados`;
+  toast(`${ok} de ${r.results.length} juegos copiados al pendrive`, ok === r.results.length ? 'ok' : 'err');
   $('pResults').innerHTML = r.results.map((x) => x.status === 'ok'
     ? `<div class="ok">✓ ${esc(x.name)} → ${esc(x.dest)}${x.cover === 'notfound' ? ' (sin carátula disponible)' : ''}</div>`
     : `<div class="bad">✕ ${esc(x.name)}: ${esc(x.status)}</div>`).join('');
@@ -266,17 +312,22 @@ $('settingsClose').onclick = () => $('settingsModal').classList.add('hidden');
 $('optAuto').onchange = async () => { settings.autoUpdate = $('optAuto').checked; await save(); };
 $('checkUpdBtn').onclick = () => { $('setMsg').textContent = 'Buscando…'; checkUpdates(true); };
 $('logsBtn').onclick = () => window.api.openLogs();
+$('resetUpdBtn').onclick = () => { if (confirm('¿Volver a la versión que venía con la app? Se reinicia.')) window.api.resetUpdates(); };
 $('oplExeBtn2').onclick = () => $('oplExeBtn').click();
 
 (async () => {
   settings = await window.api.getSettings();
+  view = settings.view || 'list';
+  document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+  const us = await window.api.updateStatus();
+  if (us.loadError) toast('La actualización no cargó bien, se usó la versión original.', 'err');
   await loadAll();
   // si el pendrive guardado no está, buscar uno con OPL automáticamente
   if (usb.error) {
     const drives = await window.api.listDrives();
     const pick = drives.filter((d) => d.hasOpl);
     const cand = pick.length === 1 ? pick[0] : (!pick.length && drives.length === 1 ? drives[0] : null);
-    if (cand) { await setUsbRoot(cand.root); setMsg(`Pendrive detectado en ${cand.root}`); }
+    if (cand) { await setUsbRoot(cand.root); toast(`Pendrive detectado en ${cand.root}`, 'ok'); }
   }
   checkUpdates(false);
 })();
