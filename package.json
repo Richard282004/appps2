@@ -1,0 +1,33 @@
+{
+  "name": "opl-transfer",
+  "productName": "OPL Transfer",
+  "version": "1.2.0",
+  "description": "Pasa juegos de PS2 al pendrive en formato OPL y descarga sus caratulas",
+  "main": "main.js",
+  "author": "Richard",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "cl.richard.opltransfer",
+    "productName": "OPL Transfer",
+    "files": ["main.js", "preload.js", "lib/**", "renderer/**"],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "OPL Transfer"
+    },
+    "directories": { "output": "dist" }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

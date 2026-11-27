@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:" />
+  <title>OPL Transfer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">OPL <span>Transfer</span></div>
+    <div class="paths">
+      <button class="path" id="libBtn" title="Cambiar carpeta de juegos"><small>Juegos en el PC</small><b id="libPath">—</b></button>
+      <span class="arrow">→</span>
+      <button class="path" id="usbBtn" title="Cambiar pendrive (raíz)"><small>Pendrive OPL</small><b id="usbPath">—</b></button>
+      <button class="ghost" id="refreshBtn" title="Volver a leer">⟳ Recargar</button>
+    </div>
+    <button class="ghost icon" id="settingsBtn" title="Configuración">⚙</button>
+  </header>
+
+  <div class="banner hidden" id="updBanner">
+    <span id="updText"></span>
+    <button class="primary small" id="updAction">Actualizar</button>
+    <button class="link" id="updClose">Ahora no</button>
+  </div>
+
+  <main>
+    <section class="library">
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Buscar juego…" />
+        <select id="filter">
+          <option value="all">Todos</option>
+          <option value="new">No están en el pendrive</option>
+          <option value="usb">Ya en el pendrive</option>
+          <option value="bad">Con problemas</option>
+        </select>
+        <button class="ghost" id="selAll">Marcar visibles</button>
+        <button class="ghost" id="selNone">Desmarcar</button>
+      </div>
+      <div class="count" id="libCount"></div>
+      <div class="list" id="libList"><div class="empty">Cargando…</div></div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <h3>Pendrive</h3>
+        <div class="kv"><span>Formato</span><b id="fsType">—</b></div>
+        <div class="kv"><span>Carpetas OPL</span><b id="dirsState">—</b></div>
+        <div class="bar"><div id="spaceBar"></div><div id="selBar"></div></div>
+        <div class="kv small"><span id="spaceText">—</span><span id="selText"></span></div>
+      </div>
+
+      <div class="card">
+        <h3>Pasar juegos</h3>
+        <label class="check"><input type="checkbox" id="optCovers" checked /> Descargar carátula de cada juego</label>
+        <button class="primary" id="transferBtn" disabled>Pasar 0 juegos</button>
+        <div class="row">
+          <button class="ghost" id="coversBtn">Carátulas faltantes</button>
+          <button class="ghost" id="oplBtn">Abrir OPL Manager</button>
+        </div>
+        <button class="link" id="oplExeBtn">Configurar ruta de OPL Manager</button>
+        <div id="msg" class="msg"></div>
+      </div>
+
+      <div class="card grow">
+        <h3>En el pendrive <span id="usbCount"></span></h3>
+        <div class="usbList" id="usbList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="overlay hidden" id="overlay">
+    <div class="modal">
+      <h2 id="pTitle">Copiando…</h2>
+      <div class="pName" id="pName"></div>
+      <div class="pbar"><div id="pFile"></div></div>
+      <div class="pmeta" id="pMeta"></div>
+      <div class="pbar big"><div id="pAll"></div></div>
+      <div class="pmeta" id="pAllMeta"></div>
+      <div id="pResults" class="results"></div>
+      <div class="row end">
+        <button class="ghost" id="cancelBtn">Cancelar</button>
+        <button class="primary hidden" id="closeBtn">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="settingsModal">
+    <div class="modal">
+      <h2>Configuración</h2>
+      <label class="check"><input type="checkbox" id="optAuto" /> Actualizar automáticamente al abrir la app</label>
+      <div class="kv"><span>Versión instalada</span><b id="verText">—</b></div>
+      <div class="row">
+        <button class="ghost" id="checkUpdBtn">Buscar actualizaciones</button>
+        <button class="ghost" id="oplExeBtn2">Ruta de OPL Manager</button>
+      </div>
+      <div class="msg" id="setMsg"></div>
+      <div class="row end"><button class="primary" id="settingsClose">Cerrar</button></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
