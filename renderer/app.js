@@ -169,7 +169,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -201,6 +201,56 @@ $('drivesList').addEventListener('click', (e) => {
   $('drivesModal').classList.add('hidden');
   setUsbRoot(b.dataset.root);
 });
+// ---------- formatear pendrive ----------
+let fmtDisk = null;
+function fmtUpdate() {
+  $('fmtGo').disabled = !fmtDisk || $('fmtConfirm').value.trim().toUpperCase() !== 'BORRAR' || !$('fmtLabel').value.trim();
+}
+async function openFormat() {
+  fmtDisk = null;
+  $('drivesModal').classList.add('hidden');
+  $('formatModal').classList.remove('hidden');
+  $('fmtWarn').classList.add('hidden');
+  $('fmtConfirm').value = '';
+  $('fmtMsg').textContent = '';
+  $('fmtMsg').classList.remove('err');
+  fmtUpdate();
+  $('disksList').innerHTML = '<div class="empty">Buscando pendrives…</div>';
+  const r = await window.api.listDisks();
+  if (r.error) { $('disksList').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  $('disksList').innerHTML = r.disks.length ? r.disks.map((d) => `
+    <button class="drive" data-n="${d.number}">
+      <b>${esc(d.name)} ${d.letters.length ? '(' + esc(d.letters.join(', ')) + ')' : ''}</b>
+      <span class="tag cd">${gb(d.size)}</span>
+      <small>Disco ${d.number} · ${esc(d.style)} · ${d.fs.length ? esc(d.fs.join(', ')) : 'sin formato'}${d.labels.filter(Boolean).length ? ' · ' + esc(d.labels.filter(Boolean).join(', ')) : ''}</small>
+      <span></span>
+    </button>`).join('') : '<div class="empty">No encontré pendrives USB conectados.</div>';
+  $('disksList').onclick = (e) => {
+    const b = e.target.closest('.drive');
+    if (!b) return;
+    fmtDisk = r.disks.find((d) => d.number === Number(b.dataset.n));
+    document.querySelectorAll('#disksList .drive').forEach((x) => x.classList.toggle('on', x === b));
+    $('fmtTarget').textContent = `${fmtDisk.name} (${gb(fmtDisk.size)}${fmtDisk.letters.length ? ', ' + fmtDisk.letters.join(', ') : ''})`;
+    $('fmtWarn').classList.remove('hidden');
+    fmtUpdate();
+  };
+}
+$('drivesFormat').onclick = openFormat;
+$('fmtConfirm').oninput = fmtUpdate;
+$('fmtLabel').oninput = () => { $('fmtLabel').value = $('fmtLabel').value.replace(/[^A-Za-z0-9 _-]/g, ''); fmtUpdate(); };
+$('fmtCancel').onclick = () => $('formatModal').classList.add('hidden');
+$('fmtGo').onclick = async () => {
+  $('fmtGo').disabled = true; $('fmtCancel').disabled = true;
+  $('fmtMsg').classList.remove('err');
+  $('fmtMsg').textContent = 'Acepta el aviso de Windows… formateando (puede tardar un poco).';
+  const r = await window.api.formatDisk(fmtDisk.number, fmtDisk.size, $('fmtLabel').value);
+  $('fmtCancel').disabled = false;
+  if (r.error) { $('fmtMsg').textContent = r.error; $('fmtMsg').classList.add('err'); fmtUpdate(); return; }
+  $('formatModal').classList.add('hidden');
+  toast(`Pendrive "${r.label}" listo en ${r.root} (exFAT + carpetas OPL)`, 'ok');
+  await setUsbRoot(r.root);
+};
+
 $('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');
 $('drivesOther').onclick = async () => {
   $('drivesModal').classList.add('hidden');

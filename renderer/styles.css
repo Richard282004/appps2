@@ -138,3 +138,11 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 @keyframes tin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .list::-webkit-scrollbar, .usbList::-webkit-scrollbar { width: 10px; }
 .list::-webkit-scrollbar-thumb, .usbList::-webkit-scrollbar-thumb { background: #2c323d; border-radius: 99px; border: 2px solid var(--panel); }
+
+.hint { margin: 0; color: var(--muted); font-size: 13px; }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.field input { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; color: var(--text); font: inherit; font-size: 14px; outline: none; }
+.field input:focus { border-color: var(--accent); }
+.danger { background: rgba(229,83,75,.1); border: 1px solid rgba(229,83,75,.4); border-radius: 9px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.danger-btn { background: var(--bad); border-radius: 8px; padding: 9px 16px; font-weight: 600; }
+.drive.on { border-color: var(--bad); box-shadow: 0 0 0 2px rgba(229,83,75,.25); }

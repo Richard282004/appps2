@@ -418,3 +418,85 @@ ipcMain.handle('drives:list', () => new Promise((resolve) => {
   });
 }));
 ipcMain.handle('logs:open', () => shell.openPath(path.dirname(logFile())));
+
+// ---------- formatear pendrive (diskpart) ----------
+function ps(command, timeout = 15000) {
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+      { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, out, errOut) => (err ? reject(new Error((errOut || err.message).trim())) : resolve(out)));
+  });
+}
+
+async function listUsbDisks() {
+  if (process.platform !== 'win32') return [];
+  const cmd = `
+$out = foreach ($d in Get-Disk | Where-Object { $_.BusType -eq 'USB' -and -not $_.IsBoot -and -not $_.IsSystem }) {
+  $vols = @(Get-Partition -DiskNumber $d.Number -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object DriveLetter)
+  [pscustomobject]@{ Number=$d.Number; Name=$d.FriendlyName; Size=$d.Size; Style="$($d.PartitionStyle)";
+    Letters=@($vols | ForEach-Object { "$($_.DriveLetter):" }); Labels=@($vols | ForEach-Object { $_.FileSystemLabel }); Fs=@($vols | ForEach-Object { $_.FileSystemType }) }
+}
+@($out) | ConvertTo-Json -Depth 3 -Compress`;
+  const raw = (await ps(cmd)).trim();
+  if (!raw) return [];
+  let v = JSON.parse(raw);
+  if (!Array.isArray(v)) v = [v];
+  return v.map((d) => ({
+    number: d.Number, name: d.Name, size: d.Size, style: d.Style,
+    letters: [].concat(d.Letters || []), labels: [].concat(d.Labels || []), fs: [].concat(d.Fs || []),
+  }));
+}
+
+ipcMain.handle('disks:list', async () => {
+  try { return { disks: await listUsbDisks() }; } catch (err) { log('ERROR', 'disks:list', err); return { error: err.message }; }
+});
+
+ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
+  if (transferring) return { error: 'Espera a que termine la copia.' };
+  const label = String(rawLabel || 'PS2').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 11) || 'PS2';
+  try {
+    // volver a comprobar que sigue siendo el mismo pendrive USB (nunca discos del sistema)
+    const disk = (await listUsbDisks()).find((d) => d.number === number);
+    if (!disk) return { error: 'Ese disco ya no está conectado o no es un pendrive USB.' };
+    if (disk.size !== expectedSize) return { error: 'El disco cambió desde que lo elegiste. Vuelve a abrir la lista.' };
+
+    const tmp = app.getPath('temp');
+    const script = path.join(tmp, `opl-format-${Date.now()}.txt`);
+    const out = path.join(tmp, `opl-format-${Date.now()}.log`);
+    fs.writeFileSync(script, [
+      `select disk ${number}`, 'clean', 'convert mbr', 'create partition primary',
+      `format fs=exfat label="${label}" quick`, 'assign', 'exit',
+    ].join('\r\n'));
+    log('INFO', `formateando disco ${number} (${disk.name}, ${disk.size} bytes) como exFAT "${label}"`);
+
+    // diskpart necesita permisos de administrador: Windows muestra el aviso UAC
+    const inner = `/c diskpart /s "${script}" > "${out}" 2>&1`;
+    try {
+      await ps(`$p = Start-Process -FilePath cmd.exe -ArgumentList '${inner.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`, 5 * 60 * 1000);
+    } catch (err) {
+      if (/cancel/i.test(err.message)) return { error: 'Cancelaste el permiso de administrador. No se tocó el pendrive.' };
+      // diskpart a veces devuelve código ≠ 0 aunque formatee: se valida abajo
+      log('WARN', 'diskpart terminó con error', err);
+    }
+    let dpLog = '';
+    try { dpLog = fs.readFileSync(out, 'latin1'); } catch {}
+    try { fs.unlinkSync(script); fs.unlinkSync(out); } catch {}
+
+    // comprobar el resultado
+    let after = null;
+    for (let i = 0; i < 10 && !after; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      after = (await listUsbDisks()).find((d) => d.number === number && d.fs.some((f) => /exFAT/i.test(f)) && d.letters.length);
+    }
+    if (!after) {
+      log('ERROR', 'formato no verificado', dpLog);
+      return { error: 'Windows no confirmó el formato. Desconecta y vuelve a conectar el pendrive y revisa el registro de errores.' };
+    }
+    const root = `${after.letters[0]}\\`;
+    for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
+    log('INFO', `pendrive listo en ${root}`);
+    return { ok: true, root, label };
+  } catch (err) {
+    log('ERROR', 'disks:format', err);
+    return { error: err.message };
+  }
+});

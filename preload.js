@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('api', {
   resetUpdates: () => ipcRenderer.invoke('update:reset'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   version: () => ipcRenderer.invoke('app:version'),
+  listDisks: () => ipcRenderer.invoke('disks:list'),
+  formatDisk: (n, size, label) => ipcRenderer.invoke('disks:format', n, size, label),
   listDrives: () => ipcRenderer.invoke('drives:list'),
   openLogs: () => ipcRenderer.invoke('logs:open'),
   onProgress: (cb) => ipcRenderer.on('transfer:progress', (_e, d) => cb(d)),

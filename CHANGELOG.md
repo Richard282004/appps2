@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.5.0
+- Formatear pendrive nuevo para PS2 desde la app (diskpart: clean, MBR, partición primaria, exFAT con nombre a elección y carpetas OPL). Solo muestra discos USB, nunca el del sistema, y pide escribir BORRAR para confirmar.
+
 ## 1.4.0
 - Carátulas en la lista de juegos y nueva vista en cuadrícula (☰ / ▦).
 - Ícono propio, notificaciones, miniaturas en la lista del pendrive.

@@ -117,8 +117,29 @@
       <h2>Elegir pendrive</h2>
       <div id="drivesList" class="drives"><div class="empty">Buscando unidades…</div></div>
       <div class="row end">
+        <button class="ghost" id="drivesFormat">Formatear pendrive nuevo…</button>
         <button class="ghost" id="drivesOther">Otra carpeta…</button>
         <button class="ghost" id="drivesClose">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="formatModal">
+    <div class="modal">
+      <h2>Formatear pendrive para PS2</h2>
+      <p class="hint">Deja el pendrive igual que con diskpart: lo limpia, crea una partición MBR, lo formatea en <b>exFAT</b> y crea las carpetas de OPL. Windows te va a pedir permiso de administrador.</p>
+      <div id="disksList" class="drives"><div class="empty">Buscando pendrives…</div></div>
+      <label class="field">Nombre del pendrive (máx. 11 caracteres)
+        <input id="fmtLabel" maxlength="11" value="PS2" />
+      </label>
+      <div class="danger hidden" id="fmtWarn">
+        Se va a <b>borrar todo</b> lo que tiene <span id="fmtTarget"></span>. Esto no se puede deshacer.
+        <label class="field">Escribe <b>BORRAR</b> para confirmar <input id="fmtConfirm" autocomplete="off" /></label>
+      </div>
+      <div class="msg" id="fmtMsg"></div>
+      <div class="row end">
+        <button class="ghost" id="fmtCancel">Cancelar</button>
+        <button class="danger-btn" id="fmtGo" disabled>Formatear</button>
       </div>
     </div>
   </div>

@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "file": "app-1.4.0.asar",
-  "sha256": "4250b374a2a8dca212c02766166f1e07c7929366b3a26f9a12b04328e5eca7b0",
-  "notes": "Carátulas en la lista, vista en cuadrícula, ícono nuevo y actualizador más seguro"
+  "version": "1.5.0",
+  "file": "app-1.5.0.asar",
+  "sha256": "82ccfbd322b4c2c69e9f3f35523e911d915a28f6ab378973bde2023a59f1eb40",
+  "notes": "Formatear pendrive nuevo en exFAT para PS2 desde la app"
 }
