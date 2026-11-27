@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('api', {
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   version: () => ipcRenderer.invoke('app:version'),
+  listDrives: () => ipcRenderer.invoke('drives:list'),
+  openLogs: () => ipcRenderer.invoke('logs:open'),
   onProgress: (cb) => ipcRenderer.on('transfer:progress', (_e, d) => cb(d)),
   onCoverProgress: (cb) => ipcRenderer.on('covers:progress', (_e, d) => cb(d)),
 });

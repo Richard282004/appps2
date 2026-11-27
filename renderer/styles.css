@@ -93,3 +93,9 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .banner { display: flex; align-items: center; gap: 14px; padding: 8px 18px; background: rgba(61,123,253,.15); border-bottom: 1px solid var(--accent); }
 .banner span { flex: 1; }
 .primary.small { width: auto; padding: 6px 14px; }
+
+.drives { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.drive { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.drive:hover { border-color: var(--accent); }
+.drive small { color: var(--muted); }
+.drive .tag { justify-self: end; }

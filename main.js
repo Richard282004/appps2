@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -49,7 +49,36 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
-app.whenReady().then(createWindow);
+// ---------- registro de eventos ----------
+const logFile = () => path.join(app.getPath('userData'), 'logs', 'app.log');
+function log(level, ...args) {
+  try {
+    const f = logFile();
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (fs.existsSync(f) && fs.statSync(f).size > 2 * 1024 * 1024) fs.renameSync(f, f + '.old');
+    fs.appendFileSync(f, `[${new Date().toISOString()}] ${level} ${args.map((a) => (a instanceof Error ? a.stack : typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}\n`);
+  } catch {}
+}
+process.on('uncaughtException', (e) => log('ERROR', 'uncaught', e));
+process.on('unhandledRejection', (e) => log('ERROR', 'unhandled', e));
+
+// una sola ventana abierta a la vez
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+let transferring = false;
+app.whenReady().then(() => {
+  log('INFO', `inicio v${app.getVersion()}`);
+  createWindow();
+  win.on('close', (e) => {
+    if (!transferring) return;
+    const r = dialog.showMessageBoxSync(win, {
+      type: 'warning', buttons: ['Seguir copiando', 'Cerrar igual'], defaultId: 0, cancelId: 0,
+      message: 'Hay una copia en curso', detail: 'Si cierras ahora, el juego que se está copiando queda incompleto y se borra.',
+    });
+    if (r === 0) e.preventDefault(); else cancelRequested = true;
+  });
+});
 app.on('window-all-closed', () => app.quit());
 
 const send = (channel, data) => win && !win.isDestroyed() && win.webContents.send(channel, data);
@@ -215,51 +244,68 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
 
   let doneBytes = 0;
   const results = [];
-  for (let idx = 0; idx < items.length; idx++) {
-    const it = items[idx];
-    if (cancelRequested) { results.push({ name: it.name, status: 'cancelado' }); continue; }
-    if (!it.id) { results.push({ name: it.name, status: 'sin ID (no se pudo leer el ISO)' }); doneBytes += it.size; continue; }
-    if (isFat32 && it.size > FAT32_LIMIT) { results.push({ name: it.name, status: 'pesa más de 4 GB y el pendrive es FAT32' }); doneBytes += it.size; continue; }
+  transferring = true;
+  const blocker = powerSaveBlocker.start('prevent-app-suspension');
+  const tStart = Date.now();
+  log('INFO', `transferencia: ${items.length} juegos, ${totalBytes} bytes a ${oplRoot}`);
+  try {
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      if (cancelRequested) { results.push({ name: it.name, status: 'cancelado' }); continue; }
+      if (!it.id) { results.push({ name: it.name, status: 'sin ID (no se pudo leer el ISO)' }); doneBytes += it.size; continue; }
+      if (isFat32 && it.size > FAT32_LIMIT) { results.push({ name: it.name, status: 'pesa más de 4 GB y el pendrive es FAT32' }); doneBytes += it.size; continue; }
 
-    const sub = it.dvd ? 'DVD' : 'CD';
-    const destDir = path.join(oplRoot, sub);
-    await fsp.mkdir(destDir, { recursive: true });
-    const destName = oplFileName(it.id, it.name);
-    const dest = path.join(destDir, destName);
-    const tmp = dest + '.part';
+      const sub = it.dvd ? 'DVD' : 'CD';
+      const destDir = path.join(oplRoot, sub);
+      await fsp.mkdir(destDir, { recursive: true });
+      const destName = oplFileName(it.id, it.name);
+      const dest = path.join(destDir, destName);
+      const tmp = dest + '.part';
 
-    let copied = 0;
-    const started = Date.now();
-    const counter = new Transform({
-      transform(chunk, _enc, cb) {
-        copied += chunk.length;
-        if (cancelRequested) return cb(new Error('cancelado'));
-        cb(null, chunk);
-      },
-    });
-    const timer = setInterval(() => {
-      const secs = (Date.now() - started) / 1000;
-      send('transfer:progress', {
-        index: idx, count: items.length, name: it.name, dest: `${sub}\\${destName}`,
-        copied, size: it.size, overall: (doneBytes + copied) / totalBytes, speed: secs > 0 ? copied / secs : 0,
+      let copied = 0;
+      const started = Date.now();
+      const counter = new Transform({
+        transform(chunk, _enc, cb) {
+          copied += chunk.length;
+          if (cancelRequested) return cb(new Error('cancelado'));
+          cb(null, chunk);
+        },
       });
-    }, 300);
+      const timer = setInterval(() => {
+        const secs = (Date.now() - started) / 1000;
+        send('transfer:progress', {
+          index: idx, count: items.length, name: it.name, dest: `${sub}\\${destName}`,
+          copied, size: it.size, overall: (doneBytes + copied) / totalBytes, speed: secs > 0 ? copied / secs : 0,
+          eta: (() => { const el = (Date.now() - tStart) / 1000; const done = doneBytes + copied; return done > 0 ? Math.round((totalBytes - done) * el / done) : null; })(),
+        });
+        if (win && !win.isDestroyed()) win.setProgressBar((doneBytes + copied) / totalBytes);
+      }, 300);
 
-    try {
-      await pipeline(fs.createReadStream(it.path, { highWaterMark: 4 * 1024 * 1024 }), counter, fs.createWriteStream(tmp));
-      await fsp.rename(tmp, dest);
-      let cover = null;
-      if (opts.downloadCovers) {
-        try { cover = await downloadCover(it.id, oplRoot); } catch { cover = 'error'; }
+      try {
+        await pipeline(fs.createReadStream(it.path, { highWaterMark: 4 * 1024 * 1024 }), counter, fs.createWriteStream(tmp));
+        const written = (await fsp.stat(tmp)).size;
+        if (written !== it.size) throw new Error(`copia incompleta (${written} de ${it.size} bytes)`);
+        await fsp.rename(tmp, dest);
+        log('INFO', `copiado ${it.name} -> ${sub}\\${destName}`);
+        let cover = null;
+        if (opts.downloadCovers) {
+          try { cover = await downloadCover(it.id, oplRoot); } catch { cover = 'error'; }
+        }
+        results.push({ name: it.name, status: 'ok', dest: `${sub}\\${destName}`, cover });
+      } catch (err) {
+        try { await fsp.unlink(tmp); } catch {}
+        log('ERROR', `fallo copiando ${it.name}`, err);
+        const msg = err.code === 'ENOSPC' ? 'se llenó el pendrive' : err.code === 'EIO' ? 'error de lectura/escritura (revisa el pendrive)' : err.message;
+        results.push({ name: it.name, status: cancelRequested ? 'cancelado' : `error: ${msg}` });
+      } finally {
+        clearInterval(timer);
+        doneBytes += it.size;
       }
-      results.push({ name: it.name, status: 'ok', dest: `${sub}\\${destName}`, cover });
-    } catch (err) {
-      try { await fsp.unlink(tmp); } catch {}
-      results.push({ name: it.name, status: cancelRequested ? 'cancelado' : `error: ${err.message}` });
-    } finally {
-      clearInterval(timer);
-      doneBytes += it.size;
     }
+  } finally {
+    transferring = false;
+    powerSaveBlocker.stop(blocker);
+    if (win && !win.isDestroyed()) { win.setProgressBar(-1); if (!win.isFocused()) win.flashFrame(true); }
   }
 
   // OPL regenera su lista si borramos la caché
@@ -311,6 +357,7 @@ async function downloadUpdate(info) {
   const dest = path.join(process.resourcesPath, 'app-update.asar');
   ofs.writeFileSync(dest, buf);
   pendingUpdate = dest;
+  log('INFO', `actualización ${info.version} descargada`);
   return true;
 }
 
@@ -334,6 +381,7 @@ ipcMain.handle('update:install', () => {
     '@echo off',
     `:wait`,
     `tasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
+    `copy /Y "${path.join(res, 'app.asar')}" "${path.join(res, 'app.asar.bak')}" >nul`,
     `move /Y "${path.join(res, 'app-update.asar')}" "${path.join(res, 'app.asar')}" >nul`,
     `start "" "${exe}"`,
     'del "%~f0"',
@@ -343,3 +391,21 @@ ipcMain.handle('update:install', () => {
   return { ok: true };
 });
 ipcMain.handle('app:version', () => app.getVersion());
+
+ipcMain.handle('drives:list', () => new Promise((resolve) => {
+  if (process.platform !== 'win32') return resolve([]);
+  const cmd = "Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -in 'Removable','Fixed' } | Select-Object DriveLetter,FileSystemLabel,FileSystemType,DriveType,Size,SizeRemaining | ConvertTo-Json -Compress";
+  execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true, timeout: 10000 }, (err, out) => {
+    if (err) { log('ERROR', 'drives:list', err); return resolve([]); }
+    let v = []; try { v = JSON.parse(out || '[]'); } catch {}
+    if (!Array.isArray(v)) v = [v];
+    resolve(v.map((d) => {
+      const root = `${d.DriveLetter}:\\`;
+      return {
+        root, label: d.FileSystemLabel || '', fsType: d.FileSystemType, removable: d.DriveType === 'Removable',
+        size: d.Size, free: d.SizeRemaining, hasOpl: fs.existsSync(path.join(root, 'DVD')) || fs.existsSync(path.join(root, 'CD')),
+      };
+    }).filter((d) => d.removable || d.hasOpl));
+  });
+}));
+ipcMain.handle('logs:open', () => shell.openPath(path.dirname(logFile())));

@@ -31,6 +31,9 @@ function visibleItems() {
 
 function renderLibrary() {
   const items = visibleItems();
+  const so = $('sort').value;
+  if (so === 'size') items.sort((a, b) => b.size - a.size);
+  else if (so === 'sizeAsc') items.sort((a, b) => a.size - b.size);
   $('libCount').textContent = `${items.length} de ${library.length} juegos · ${selected.size} marcados`;
   if (!items.length) { $('libList').innerHTML = '<div class="empty">No hay juegos que coincidan.</div>'; return; }
   $('libList').innerHTML = items.map((it) => {
@@ -119,6 +122,11 @@ $('libList').addEventListener('click', (e) => {
 });
 $('search').addEventListener('input', renderLibrary);
 $('filter').addEventListener('change', renderLibrary);
+$('sort').addEventListener('change', renderLibrary);
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); }
+});
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
 $('refreshBtn').onclick = loadAll;
@@ -127,7 +135,31 @@ $('libBtn').onclick = async () => {
   const d = await window.api.pickFolder(settings.libraryDir);
   if (d) { settings.libraryDir = d; await save(); loadAll(); }
 };
+async function setUsbRoot(d) {
+  settings.oplRoot = /[\\/](DVD|CD)[\\/]?$/i.test(d) ? d.replace(/[\\/](DVD|CD)[\\/]?$/i, '\\') : d;
+  await save(); return loadAll();
+}
 $('usbBtn').onclick = async () => {
+  $('drivesModal').classList.remove('hidden');
+  $('drivesList').innerHTML = '<div class="empty">Buscando unidades…</div>';
+  const drives = await window.api.listDrives();
+  $('drivesList').innerHTML = drives.length ? drives.map((d) => `
+    <button class="drive" data-root="${esc(d.root)}">
+      <b>${esc(d.root)} ${esc(d.label)}</b>
+      ${d.hasOpl ? '<span class="tag ok">Tiene OPL</span>' : d.removable ? '<span class="tag cd">USB</span>' : '<span></span>'}
+      <small>${esc(d.fsType || '?')} · ${gb(d.free)} libres de ${gb(d.size)}</small>
+      ${d.fsType && !/FAT32|exFAT/i.test(d.fsType) ? '<small style="color:var(--warn)">La PS2 no lee este formato</small>' : '<span></span>'}
+    </button>`).join('') : '<div class="empty">No encontré pendrives. Conecta uno o elige una carpeta.</div>';
+};
+$('drivesList').addEventListener('click', (e) => {
+  const b = e.target.closest('.drive');
+  if (!b) return;
+  $('drivesModal').classList.add('hidden');
+  setUsbRoot(b.dataset.root);
+});
+$('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');
+$('drivesOther').onclick = async () => {
+  $('drivesModal').classList.add('hidden');
   const d = await window.api.pickFolder(settings.oplRoot);
   if (!d) return;
   // si eligen la carpeta DVD o CD, subir a la raíz
@@ -187,7 +219,8 @@ window.api.onProgress((d) => {
   $('pFile').style.width = `${(d.copied / d.size) * 100}%`;
   $('pMeta').textContent = `${gb(d.copied)} de ${gb(d.size)} · ${(d.speed / 1e6).toFixed(1)} MB/s`;
   $('pAll').style.width = `${d.overall * 100}%`;
-  $('pAllMeta').textContent = `Total: ${Math.round(d.overall * 100)}%`;
+  const eta = d.eta == null ? '' : d.eta >= 60 ? ` · quedan ~${Math.round(d.eta / 60)} min` : ` · quedan ~${d.eta} s`;
+  $('pAllMeta').textContent = `Total: ${Math.round(d.overall * 100)}%${eta}`;
 });
 $('cancelBtn').onclick = () => { window.api.cancelTransfer(); $('pTitle').textContent = 'Cancelando…'; };
 $('closeBtn').onclick = () => { $('overlay').classList.add('hidden'); refreshUsb(); };
@@ -232,10 +265,18 @@ $('settingsBtn').onclick = async () => {
 $('settingsClose').onclick = () => $('settingsModal').classList.add('hidden');
 $('optAuto').onchange = async () => { settings.autoUpdate = $('optAuto').checked; await save(); };
 $('checkUpdBtn').onclick = () => { $('setMsg').textContent = 'Buscando…'; checkUpdates(true); };
+$('logsBtn').onclick = () => window.api.openLogs();
 $('oplExeBtn2').onclick = () => $('oplExeBtn').click();
 
 (async () => {
   settings = await window.api.getSettings();
-  loadAll();
+  await loadAll();
+  // si el pendrive guardado no está, buscar uno con OPL automáticamente
+  if (usb.error) {
+    const drives = await window.api.listDrives();
+    const pick = drives.filter((d) => d.hasOpl);
+    const cand = pick.length === 1 ? pick[0] : (!pick.length && drives.length === 1 ? drives[0] : null);
+    if (cand) { await setUsbRoot(cand.root); setMsg(`Pendrive detectado en ${cand.root}`); }
+  }
   checkUpdates(false);
 })();

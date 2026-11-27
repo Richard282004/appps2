@@ -34,6 +34,11 @@
           <option value="usb">Ya en el pendrive</option>
           <option value="bad">Con problemas</option>
         </select>
+        <select id="sort">
+          <option value="name">A–Z</option>
+          <option value="size">Más pesados</option>
+          <option value="sizeAsc">Más livianos</option>
+        </select>
         <button class="ghost" id="selAll">Marcar visibles</button>
         <button class="ghost" id="selNone">Desmarcar</button>
       </div>
@@ -94,8 +99,20 @@
         <button class="ghost" id="checkUpdBtn">Buscar actualizaciones</button>
         <button class="ghost" id="oplExeBtn2">Ruta de OPL Manager</button>
       </div>
+      <button class="link" id="logsBtn">Abrir registro de errores</button>
       <div class="msg" id="setMsg"></div>
       <div class="row end"><button class="primary" id="settingsClose">Cerrar</button></div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="drivesModal">
+    <div class="modal">
+      <h2>Elegir pendrive</h2>
+      <div id="drivesList" class="drives"><div class="empty">Buscando unidades…</div></div>
+      <div class="row end">
+        <button class="ghost" id="drivesOther">Otra carpeta…</button>
+        <button class="ghost" id="drivesClose">Cancelar</button>
+      </div>
     </div>
   </div>
 
