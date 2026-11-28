@@ -68,12 +68,15 @@
           <button class="ghost" id="coversBtn">Carátulas faltantes</button>
           <button class="ghost" id="oplBtn">Abrir OPL Manager</button>
         </div>
+        <div class="row">
+          <button class="ghost" id="ordersBtn">🧾 Pedidos</button>
+        </div>
         <button class="link" id="oplExeBtn">Configurar ruta de OPL Manager</button>
         <div id="msg" class="msg"></div>
       </div>
 
       <div class="card grow">
-        <h3>En el pendrive <span id="usbCount"></span></h3>
+        <div class="h3row"><h3>En el pendrive <span id="usbCount"></span></h3><button class="link" id="usbCopyBtn" title="Copiar la lista para mandarla por WhatsApp">Copiar lista</button></div>
         <div class="usbList" id="usbList"></div>
       </div>
     </aside>
@@ -88,6 +91,16 @@
       <div class="pbar big"><div id="pAll"></div></div>
       <div class="pmeta" id="pAllMeta"></div>
       <div id="pResults" class="results"></div>
+      <div class="orderBox hidden" id="orderBox">
+        <div class="row">
+          <label class="field">Cliente <input id="ordClient" placeholder="Nombre o teléfono" /></label>
+          <label class="field" style="flex:0 0 130px">Precio (opcional) <input id="ordPrice" placeholder="$" inputmode="numeric" /></label>
+        </div>
+        <div class="row">
+          <button class="ghost" id="ordCopy">Copiar resumen para WhatsApp</button>
+          <button class="ghost" id="ordSave">Guardar pedido</button>
+        </div>
+      </div>
       <div class="row end">
         <button class="ghost" id="cancelBtn">Cancelar</button>
         <button class="primary hidden" id="closeBtn">Listo</button>
@@ -178,6 +191,21 @@
         <button class="ghost" id="impCopyMissing">Copiar los que no tengo</button>
         <button class="primary small" id="impApply">Marcar juegos</button>
       </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="ordersModal">
+    <div class="modal wide">
+      <div class="mhead">
+        <h2>Pedidos</h2>
+        <div class="row" style="flex:0 0 auto">
+          <input id="ordSearch" class="search-sm" placeholder="Buscar cliente o juego…" />
+          <button class="ghost" id="ordExport">Exportar a Excel</button>
+          <button class="del big" id="ordClose" title="Cerrar">✕</button>
+        </div>
+      </div>
+      <div class="impSum" id="ordStats"></div>
+      <div class="impList" id="ordList"></div>
     </div>
   </div>
 

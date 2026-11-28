@@ -187,6 +187,9 @@ ipcMain.handle('usb:info', async (_e, oplRoot) => {
     const dir = path.join(oplRoot, sub);
     let files = [];
     try { files = await fsp.readdir(dir); } catch {}
+    for (const f of files.filter((x) => x.endsWith('.part'))) {
+      try { await fsp.unlink(path.join(dir, f)); log('INFO', `borrado resto de copia cortada: ${sub}\\${f}`); } catch {}
+    }
     for (const f of files) {
       if (!f.toLowerCase().endsWith('.iso')) continue;
       let size = 0;
@@ -639,4 +642,29 @@ ipcMain.handle('import:ocr', async (_e, file) => {
     if (/NO_OCR_LANG/.test(err.message)) return { error: 'Windows no tiene un idioma con OCR instalado. Agrega "Español" o "Inglés" en Configuración → Hora e idioma.' };
     return { error: 'No pude leer la foto. Prueba con una foto más nítida y derecha.' };
   }
+});
+
+// ---------- pedidos ----------
+const ordersFile = () => path.join(app.getPath('userData'), 'pedidos.json');
+ipcMain.handle('orders:list', () => readJson(ordersFile(), []));
+ipcMain.handle('orders:save', (_e, order) => {
+  const list = readJson(ordersFile(), []);
+  const i = list.findIndex((o) => o.id === order.id);
+  if (i >= 0) list[i] = order; else list.unshift(order);
+  writeJson(ordersFile(), list.slice(0, 500));
+  return true;
+});
+ipcMain.handle('orders:delete', (_e, id) => {
+  writeJson(ordersFile(), readJson(ordersFile(), []).filter((o) => o.id !== id));
+  return true;
+});
+ipcMain.handle('orders:export', async () => {
+  const list = readJson(ordersFile(), []);
+  const r = await dialog.showSaveDialog(win, { defaultPath: 'pedidos-opl.csv', filters: [{ name: 'CSV (Excel)', extensions: ['csv'] }] });
+  if (r.canceled) return false;
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Fecha', 'Cliente', 'Juegos', 'GB', 'Precio', 'Lista'].join(';')]
+    .concat(list.map((o) => [new Date(o.date).toLocaleString('es-CL'), o.client, o.games.length, (o.bytes / 1e9).toFixed(2).replace('.', ','), o.price || '', o.games.map((g) => g.name).join(' | ')].map(q).join(';')));
+  fs.writeFileSync(r.filePath, '\uFEFF' + rows.join('\r\n'));
+  return true;
 });

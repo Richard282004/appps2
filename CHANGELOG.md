@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.7.0
+- Pedidos: al terminar de pasar juegos puedes poner cliente y precio, copiar un resumen listo para WhatsApp y guardar el pedido.
+- Historial de pedidos con buscador, ventas del mes, "volver a marcar" los juegos de un pedido y exportación a Excel (CSV).
+- "Copiar lista" del pendrive para mandarla al cliente.
+- Marca los juegos repetidos en el PC y limpia restos de copias cortadas (.part) en el pendrive.
+
 ## 1.6.0
 - "Lista del cliente": pegar el mensaje, subir un .txt o arrastrarlo, y la app busca cada juego en la biblioteca (tolera faltas de ortografía, abreviaturas como gow/pes/nfs/mgs y números romanos). Cada fila se puede corregir antes de marcar.
 - Fotos de listas: lee el texto con el OCR de Windows y sugiere los juegos marcados con círculo, punto o tick.

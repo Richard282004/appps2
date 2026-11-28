@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
-  "file": "app-1.6.0.asar",
-  "sha256": "a77c5bcf3ac4fedf93ef47d20beab1db03e578681fecca880ed8ee15a0cf36ab",
-  "notes": "Importar la lista del cliente (texto o foto) y formatear sin confirmación escrita"
+  "version": "1.7.0",
+  "file": "app-1.7.0.asar",
+  "sha256": "f07a4030484ce6e3e41ceb203538e6ced4cf8000ba76813d8ad833748774b036",
+  "notes": "Pedidos con resumen para WhatsApp, historial y exportar a Excel"
 }

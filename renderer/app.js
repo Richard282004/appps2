@@ -11,10 +11,12 @@ const selected = new Set();
 
 function usbIds() { return new Set(usb.games.map((g) => g.id).filter(Boolean)); }
 
+let dupIds = new Map();
 function status(item) {
   if (!item.supported) return { cls: 'bad', text: `Convertir a ISO (${item.ext})`, pick: false };
   if (!item.id) return { cls: 'bad', text: 'Sin ID', pick: false };
   if (usbIds().has(item.id)) return { cls: 'ok', text: 'En el pendrive', pick: true };
+  if ((dupIds.get(item.id) || 0) > 1) return { cls: 'dup', text: 'Repetido en el PC', pick: true };
   return { cls: '', text: '', pick: true };
 }
 
@@ -132,7 +134,12 @@ async function loadAll() {
   const [lib, u] = await Promise.all([window.api.scanLibrary(settings.libraryDir), window.api.usbInfo(settings.oplRoot)]);
   usb = u.error ? { games: [], error: u.error } : u;
   if (lib.error) { library = []; $('libList').innerHTML = `<div class="empty">${esc(lib.error)}</div>`; }
-  else { library = lib.items; renderLibrary(); }
+  else {
+    library = lib.items;
+    dupIds = new Map();
+    for (const i of library) if (i.id) dupIds.set(i.id, (dupIds.get(i.id) || 0) + 1);
+    renderLibrary();
+  }
   for (const p of [...selected]) if (!library.some((i) => i.path === p)) selected.delete(p);
   renderUsb();
 }
@@ -169,7 +176,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -471,7 +478,95 @@ $('transferBtn').onclick = async () => {
     ? `<div class="ok">✓ ${esc(x.name)} → ${esc(x.dest)}${x.cover === 'notfound' ? ' (sin carátula disponible)' : ''}</div>`
     : `<div class="bad">✕ ${esc(x.name)}: ${esc(x.status)}</div>`).join('');
   r.results.forEach((x, i) => x.status === 'ok' && selected.delete(items[i].path));
+  const done = items.filter((_, i) => r.results[i] && r.results[i].status === 'ok');
+  lastOrder = done.length ? {
+    id: `p${Date.now()}`, date: new Date().toISOString(), usb: settings.oplRoot,
+    games: done.map((g) => ({ name: g.name, id: g.id, size: g.size })), bytes: done.reduce((a, g) => a + g.size, 0),
+  } : null;
+  $('orderBox').classList.toggle('hidden', !lastOrder);
+  $('ordClient').value = ''; $('ordPrice').value = '';
+  $('ordSave').disabled = false; $('ordSave').textContent = 'Guardar pedido';
 };
+
+// ---------- pedidos y mensajes para WhatsApp ----------
+let lastOrder = null;
+const fmtDate = (d) => new Date(d).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const money = (v) => { const n = Number(String(v || '').replace(/[^\d]/g, '')); return n ? '$' + n.toLocaleString('es-CL') : ''; };
+function waMessage({ client, games, bytes, price, date }) {
+  const lines = [`🎮 *Juegos PS2${client ? ' – ' + client : ''}*`, `📅 ${fmtDate(date || Date.now())}`, '', `*${games.length} juego${games.length === 1 ? '' : 's'}:*`];
+  games.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach((g, i) => lines.push(`${i + 1}. ${g.name}`));
+  lines.push('', `💾 Total: ${gb(bytes)}`);
+  if (money(price)) lines.push(`💰 Valor: ${money(price)}`);
+  return lines.join('\n');
+}
+async function copyText(t, msg) { await navigator.clipboard.writeText(t); toast(msg, 'ok'); }
+$('ordCopy').onclick = () => lastOrder && copyText(waMessage({ ...lastOrder, client: $('ordClient').value.trim(), price: $('ordPrice').value }), 'Resumen copiado: pégalo en WhatsApp');
+$('ordSave').onclick = async () => {
+  if (!lastOrder) return;
+  await window.api.ordersSave({ ...lastOrder, client: $('ordClient').value.trim() || 'Sin nombre', price: $('ordPrice').value.trim() });
+  $('ordSave').disabled = true; $('ordSave').textContent = 'Guardado ✓';
+  toast('Pedido guardado', 'ok');
+};
+$('usbCopyBtn').onclick = () => {
+  if (!usb.games.length) { toast('El pendrive no tiene juegos', 'err'); return; }
+  const games = usb.games.map((g) => ({ name: g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''), size: g.size || 0 }));
+  copyText(waMessage({ games, bytes: games.reduce((a, g) => a + g.size, 0) }), `Lista de ${games.length} juegos copiada`);
+};
+
+let orders = [];
+async function ordersOpen() {
+  orders = await window.api.ordersList();
+  $('ordSearch').value = '';
+  $('ordersModal').classList.remove('hidden');
+  ordersRender();
+}
+function ordersRender() {
+  const q = GameMatcher.norm($('ordSearch').value);
+  const list = orders.filter((o) => !q || GameMatcher.norm(`${o.client} ${o.games.map((g) => g.name).join(' ')}`).includes(q));
+  const now = new Date();
+  const month = orders.filter((o) => { const d = new Date(o.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+  const sum = (arr) => arr.reduce((a, o) => a + (Number(String(o.price || '').replace(/[^\d]/g, '')) || 0), 0);
+  $('ordStats').innerHTML = `
+    <span class="tag have">${orders.length} pedidos en total</span>
+    <span class="tag sure">${month.length} este mes${sum(month) ? ' · ' + money(sum(month)) : ''}</span>
+    ${sum(orders) ? `<span class="tag cd">Total vendido: ${money(sum(orders))}</span>` : ''}`;
+  $('ordList').innerHTML = list.length ? list.map((o) => `
+    <div class="ord" data-id="${esc(o.id)}">
+      <b>${esc(o.client)}${o.price ? ` · ${esc(money(o.price) || o.price)}` : ''}</b>
+      <div class="acts">
+        <button class="ghost" data-a="copy">Copiar mensaje</button>
+        <button class="ghost" data-a="mark">Volver a marcar</button>
+        <button class="del" data-a="del" title="Borrar pedido">✕</button>
+      </div>
+      <small>${fmtDate(o.date)} · ${o.games.length} juegos · ${gb(o.bytes)}</small>
+      <div class="games" title="${esc(o.games.map((g) => g.name).join(', '))}">${esc(o.games.map((g) => g.name).join(', '))}</div>
+    </div>`).join('') : `<div class="empty">${orders.length ? 'Ningún pedido coincide.' : 'Todavía no hay pedidos. Se guardan al terminar de pasar juegos.'}</div>`;
+}
+$('ordersBtn').onclick = ordersOpen;
+$('ordClose').onclick = () => $('ordersModal').classList.add('hidden');
+$('ordSearch').oninput = ordersRender;
+$('ordExport').onclick = async () => { if (await window.api.ordersExport()) toast('Pedidos exportados (se abre en Excel)', 'ok'); };
+$('ordList').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const o = orders.find((x) => x.id === b.closest('.ord').dataset.id);
+  if (b.dataset.a === 'copy') copyText(waMessage(o), 'Mensaje copiado');
+  if (b.dataset.a === 'mark') {
+    let n = 0, miss = 0;
+    for (const g of o.games) {
+      const it = library.find((x) => x.id === g.id);
+      if (it) { selected.add(it.path); n++; } else miss++;
+    }
+    $('ordersModal').classList.add('hidden');
+    renderLibrary(); renderUsb();
+    toast(`${n} juegos marcados del pedido de ${o.client}${miss ? ` (${miss} ya no están en tu PC)` : ''}`, miss ? 'err' : 'ok');
+  }
+  if (b.dataset.a === 'del' && confirm(`¿Borrar el pedido de ${o.client}?`)) {
+    await window.api.ordersDelete(o.id);
+    orders = orders.filter((x) => x.id !== o.id);
+    ordersRender();
+  }
+});
 window.api.onProgress((d) => {
   if (d.done) { $('pAll').style.width = '100%'; return; }
   $('pName').textContent = `${d.index + 1}/${d.count} · ${d.name} → ${d.dest}`;
