@@ -12,11 +12,19 @@ const selected = new Set();
 function usbIds() { return new Set(usb.games.map((g) => g.id).filter(Boolean)); }
 
 let dupIds = new Map();
+let hot = new Map(); // id → { score, total, rank }
+let stats = { games: [], missing: [] };
+async function loadStats() {
+  stats = await window.api.statsGet();
+  hot = new Map(stats.games.map((g, i) => [g.key, { ...g, rank: i + 1 }]));
+}
 function status(item) {
   if (!item.supported) return { cls: 'bad', text: `Convertir a ISO (${item.ext})`, pick: false };
   if (!item.id) return { cls: 'bad', text: 'Sin ID', pick: false };
   if (usbIds().has(item.id)) return { cls: 'ok', text: 'En el pendrive', pick: true };
   if ((dupIds.get(item.id) || 0) > 1) return { cls: 'dup', text: 'Repetido en el PC', pick: true };
+  const h = hot.get(item.id);
+  if (h && h.rank <= 10) return { cls: 'hot', text: `🔥 Top ${h.rank}`, pick: true };
   return { cls: '', text: '', pick: true };
 }
 
@@ -29,6 +37,7 @@ function visibleItems() {
     if (f === 'new') return st.pick && st.cls !== 'ok';
     if (f === 'usb') return st.cls === 'ok';
     if (f === 'bad') return st.cls === 'bad';
+    if (f === 'hot') return (hot.get(it.id)?.score || 0) > 0;
     return true;
   });
 }
@@ -38,6 +47,7 @@ function renderLibrary() {
   const so = $('sort').value;
   if (so === 'size') items.sort((a, b) => b.size - a.size);
   else if (so === 'sizeAsc') items.sort((a, b) => a.size - b.size);
+  if (so === 'hot' || $('filter').value === 'hot') items.sort((a, b) => (hot.get(b.id)?.score || 0) - (hot.get(a.id)?.score || 0));
   $('libCount').textContent = `${items.length} de ${library.length} juegos · ${selected.size} marcados`;
   if (!items.length) { $('libList').innerHTML = '<div class="empty">No hay juegos que coincidan.</div>'; return; }
   const grid = view === 'grid';
@@ -176,7 +186,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -407,6 +417,8 @@ $('impText').addEventListener('paste', async (e) => {
   else toast('Guarda la imagen y súbela con "Subir .txt o foto…"', 'err');
 });
 $('impApply').onclick = () => {
+  const miss = imp.rows.filter((r) => !r.choice).map((r) => r.line);
+  if (miss.length) window.api.statsMissing(miss);
   let n = 0;
   for (const r of imp.rows) if (r.include && r.choice && !selected.has(r.choice)) { selected.add(r.choice); n++; }
   $('importModal').classList.add('hidden');
@@ -419,6 +431,72 @@ $('impCopyMissing').onclick = async () => {
   if (!miss.length) { toast('Tienes todos los juegos de la lista 🎉', 'ok'); return; }
   await navigator.clipboard.writeText(`Estos juegos no los tengo:\n${miss.join('\n')}`);
   toast(`Copiados ${miss.length} juegos que no tienes (para responderle al cliente)`, 'ok');
+};
+
+// ---------- ranking ----------
+let rankTab = 'have';
+const ago = (d) => { const days = Math.floor((Date.now() - new Date(d)) / 864e5); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : `hace ${days} días`; };
+async function rankOpen() {
+  await loadStats();
+  $('rankModal').classList.remove('hidden');
+  rankRender();
+}
+function rankRender() {
+  document.querySelectorAll('#rankTabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === rankTab));
+  const have = rankTab === 'have';
+  $('rankTopBox').classList.toggle('hidden', !have);
+  $('rankMark').classList.toggle('hidden', !have);
+  $('rankCopy').classList.toggle('hidden', have);
+  const list = have ? stats.games : stats.missing;
+  $('rankHint').textContent = have
+    ? 'Cada juego que pasas a un pendrive suma. Los pedidos recientes pesan más: un pedido de hace 2 meses vale la mitad, así el ranking sigue lo que piden ahora.'
+    : 'Juegos que venían en listas de clientes y no encontraste en tu PC. Los más repetidos son los que te conviene descargar.';
+  if (!list.length) {
+    $('rankList').innerHTML = `<div class="empty">${have ? 'Todavía no hay datos. Se llena solo a medida que pasas juegos a pendrives.' : 'Nada por ahora. Se llena cuando importas listas de clientes con juegos que no tienes.'}</div>`;
+    return;
+  }
+  const max = list[0].score || 1;
+  const inLib = new Map(library.filter((x) => x.id).map((x) => [x.id, x]));
+  $('rankList').innerHTML = `<div class="rk head"><span>#</span><span></span><span>Juego</span><span>Pedidos</span><span>Últ. 30 días</span><span>Último</span><span></span></div>` +
+    list.slice(0, 200).map((g, i) => {
+      const it = have ? inLib.get(g.key) : null;
+      return `<div class="rk" data-k="${esc(g.key)}">
+        <span class="pos">${i + 1}</span>
+        ${have ? `<img class="cover" loading="lazy" src="${coverUrl(g.key)}" alt="" />` : '<span class="cover ph">?</span>'}
+        <div><div class="n">${esc(g.name)}</div><div class="bar2"><div style="width:${Math.max(4, (g.score / max) * 100)}%"></div></div></div>
+        <span>${g.total}</span>
+        <span>${g.last30 ? '+' + g.last30 : '–'}</span>
+        <small>${ago(g.last)}</small>
+        ${have ? (it ? '<span></span>' : '<small title="Ya no está en tu PC">⚠</small>') : '<button class="del" data-a="forget" title="Quitar (ya lo descargué / no interesa)">✕</button>'}
+      </div>`;
+    }).join('');
+}
+$('rankBtn').onclick = rankOpen;
+$('rankClose').onclick = () => $('rankModal').classList.add('hidden');
+$('rankTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { rankTab = b.dataset.t; rankRender(); } });
+$('rankList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a=forget]');
+  if (!b) return;
+  await window.api.statsForgetMissing(b.closest('.rk').dataset.k);
+  await loadStats(); rankRender();
+});
+$('rankMark').onclick = () => {
+  const n = Math.max(1, Number($('rankTopN').value) || 20);
+  const ids = new Set(stats.games.slice(0, n).map((g) => g.key));
+  let c = 0;
+  for (const it of library) if (ids.has(it.id) && status(it).pick && !usbIds().has(it.id) && !selected.has(it.path)) { selected.add(it.path); c++; ids.delete(it.id); }
+  $('rankModal').classList.add('hidden');
+  $('filter').value = 'all';
+  renderLibrary(); renderUsb();
+  toast(`${c} juegos del top ${n} marcados`, 'ok');
+};
+$('rankCopy').onclick = () => {
+  if (!stats.missing.length) return;
+  copyText(stats.missing.map((g, i) => `${i + 1}. ${g.name} (${g.total} ${g.total === 1 ? 'vez' : 'veces'})`).join('\n'), 'Lista copiada');
+};
+$('rankReset').onclick = async () => {
+  if (!confirm('¿Borrar todo el ranking y empezar de cero? (los pedidos guardados no se borran)')) return;
+  await window.api.statsReset(); await loadStats(); rankRender(); renderLibrary();
 };
 
 $('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');
@@ -484,6 +562,7 @@ $('transferBtn').onclick = async () => {
     games: done.map((g) => ({ name: g.name, id: g.id, size: g.size })), bytes: done.reduce((a, g) => a + g.size, 0),
   } : null;
   $('orderBox').classList.toggle('hidden', !lastOrder);
+  loadStats();
   $('ordClient').value = ''; $('ordPrice').value = '';
   $('ordSave').disabled = false; $('ordSave').textContent = 'Guardar pedido';
 };
@@ -629,6 +708,7 @@ $('oplExeBtn2').onclick = () => $('oplExeBtn').click();
   document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   const us = await window.api.updateStatus();
   if (us.loadError) toast('La actualización no cargó bien, se usó la versión original.', 'err');
+  await loadStats();
   await loadAll();
   // si el pendrive guardado no está, buscar uno con OPL automáticamente
   if (usb.error) {

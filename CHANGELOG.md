@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.8.0
+- Ranking "🔥 Más pedidos": cada juego que pasas a un pendrive suma; los pedidos recientes pesan más (vida media de 60 días), así se actualiza solo.
+- Filtro y orden "Más pedidos" en la biblioteca, etiqueta 🔥 Top 1–10 y botón para marcar los N más pedidos de una vez.
+- "Te piden y no tienes": juegos de las listas de clientes que no están en tu PC, ordenados por cuántas veces los piden.
+
 ## 1.7.0
 - Pedidos: al terminar de pasar juegos puedes poner cliente y precio, copiar un resumen listo para WhatsApp y guardar el pedido.
 - Historial de pedidos con buscador, ventas del mes, "volver a marcar" los juegos de un pedido y exportación a Excel (CSV).

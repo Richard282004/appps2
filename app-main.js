@@ -298,6 +298,7 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
           try { cover = await downloadCover(it.id, oplRoot); } catch { cover = 'error'; }
         }
         results.push({ name: it.name, status: 'ok', dest: `${sub}\\${destName}`, cover });
+        try { recordRequests([{ id: it.id, name: it.name }]); } catch (e) { log('ERROR', 'stats', e); }
       } catch (err) {
         try { await fsp.unlink(tmp); } catch {}
         log('ERROR', `fallo copiando ${it.name}`, err);
@@ -668,3 +669,62 @@ ipcMain.handle('orders:export', async () => {
   fs.writeFileSync(r.filePath, '\uFEFF' + rows.join('\r\n'));
   return true;
 });
+
+// ---------- ranking de juegos más pedidos ----------
+// Cada juego pasado a un pendrive cuenta como pedido. El puntaje baja a la mitad cada 60 días,
+// así el ranking sigue lo que piden ahora y no lo que pedían hace un año.
+const statsFile = () => path.join(app.getPath('userData'), 'ranking.json');
+const HALF_LIFE_DAYS = 60;
+function loadStats() {
+  const s = readJson(statsFile(), null);
+  if (s) return s;
+  // primera vez: partir con los pedidos ya guardados
+  const st = { games: {}, missing: {} };
+  for (const o of readJson(ordersFile(), [])) {
+    for (const g of o.games || []) if (g.id) addEvent(st.games, g.id, { name: g.name }, o.date);
+  }
+  return st;
+}
+function addEvent(map, key, extra, date = new Date().toISOString()) {
+  const e = map[key] || (map[key] = { ...extra, dates: [] });
+  Object.assign(e, extra);
+  e.dates.push(date);
+  if (e.dates.length > 300) e.dates = e.dates.slice(-300);
+}
+function recordRequests(games) {
+  const st = loadStats();
+  for (const g of games) addEvent(st.games, g.id, { name: g.name });
+  writeJson(statsFile(), st);
+}
+function summarize(map) {
+  const now = Date.now(), DAY = 864e5;
+  return Object.entries(map).map(([key, e]) => {
+    const ages = e.dates.map((d) => (now - new Date(d).getTime()) / DAY);
+    return {
+      key, name: e.name || e.line, line: e.line, total: e.dates.length,
+      last30: ages.filter((a) => a <= 30).length,
+      last: e.dates[e.dates.length - 1],
+      score: ages.reduce((a, age) => a + Math.pow(0.5, age / HALF_LIFE_DAYS), 0),
+    };
+  }).sort((a, b) => b.score - a.score);
+}
+ipcMain.handle('stats:get', () => {
+  const st = loadStats();
+  return { games: summarize(st.games), missing: summarize(st.missing) };
+});
+ipcMain.handle('stats:missing', (_e, lines) => {
+  const st = loadStats();
+  for (const line of lines) {
+    const key = String(line).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    if (key.length >= 3) addEvent(st.missing, key, { line });
+  }
+  writeJson(statsFile(), st);
+  return true;
+});
+ipcMain.handle('stats:forgetMissing', (_e, key) => {
+  const st = loadStats();
+  delete st.missing[key];
+  writeJson(statsFile(), st);
+  return true;
+});
+ipcMain.handle('stats:reset', () => { writeJson(statsFile(), { games: {}, missing: {} }); return true; });

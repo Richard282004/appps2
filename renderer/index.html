@@ -34,11 +34,13 @@
           <option value="new">No están en el pendrive</option>
           <option value="usb">Ya en el pendrive</option>
           <option value="bad">Con problemas</option>
+          <option value="hot">🔥 Más pedidos</option>
         </select>
         <select id="sort">
           <option value="name">A–Z</option>
           <option value="size">Más pesados</option>
           <option value="sizeAsc">Más livianos</option>
+          <option value="hot">Más pedidos</option>
         </select>
         <div class="seg" id="viewSeg">
           <button data-view="list" title="Lista">☰</button>
@@ -70,6 +72,7 @@
         </div>
         <div class="row">
           <button class="ghost" id="ordersBtn">🧾 Pedidos</button>
+          <button class="ghost" id="rankBtn">🔥 Ranking</button>
         </div>
         <button class="link" id="oplExeBtn">Configurar ruta de OPL Manager</button>
         <div id="msg" class="msg"></div>
@@ -206,6 +209,30 @@
       </div>
       <div class="impSum" id="ordStats"></div>
       <div class="impList" id="ordList"></div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="rankModal">
+    <div class="modal wide">
+      <div class="mhead">
+        <h2>🔥 Más pedidos</h2>
+        <div class="row" style="flex:0 0 auto">
+          <div class="seg" id="rankTabs">
+            <button data-t="have" class="on">Tus juegos</button>
+            <button data-t="miss">Te piden y no tienes</button>
+          </div>
+          <button class="del big" id="rankClose" title="Cerrar">✕</button>
+        </div>
+      </div>
+      <p class="hint" id="rankHint"></p>
+      <div class="impList" id="rankList"></div>
+      <div class="row end">
+        <button class="link" id="rankReset">Reiniciar ranking</button>
+        <span style="flex:1"></span>
+        <label class="check" id="rankTopBox">Marcar los <input id="rankTopN" type="number" min="1" max="200" value="20" class="num" /> más pedidos</label>
+        <button class="primary small" id="rankMark">Marcar</button>
+        <button class="primary small hidden" id="rankCopy">Copiar lista para descargar</button>
+      </div>
     </div>
   </div>
 

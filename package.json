@@ -1,7 +1,7 @@
 {
   "name": "opl-transfer",
   "productName": "OPL Transfer",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Pasa juegos de PS2 al pendrive en formato OPL y descarga sus caratulas",
   "main": "main.js",
   "author": "Richard Lagos",
