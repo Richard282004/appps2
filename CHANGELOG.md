@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.6.0
+- "Lista del cliente": pegar el mensaje, subir un .txt o arrastrarlo, y la app busca cada juego en la biblioteca (tolera faltas de ortografía, abreviaturas como gow/pes/nfs/mgs y números romanos). Cada fila se puede corregir antes de marcar.
+- Fotos de listas: lee el texto con el OCR de Windows y sugiere los juegos marcados con círculo, punto o tick.
+- Botón para copiar los juegos que no tienes y responderle al cliente.
+- Formatear ya no pide escribir BORRAR.
+
 ## 1.5.0
 - Formatear pendrive nuevo para PS2 desde la app (diskpart: clean, MBR, partición primaria, exFAT con nombre a elección y carpetas OPL). Solo muestra discos USB, nunca el del sistema, y pide escribir BORRAR para confirmar.
 

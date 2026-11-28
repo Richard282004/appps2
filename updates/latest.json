@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "file": "app-1.5.0.asar",
-  "sha256": "82ccfbd322b4c2c69e9f3f35523e911d915a28f6ab378973bde2023a59f1eb40",
-  "notes": "Formatear pendrive nuevo en exFAT para PS2 desde la app"
+  "version": "1.6.0",
+  "file": "app-1.6.0.asar",
+  "sha256": "a77c5bcf3ac4fedf93ef47d20beab1db03e578681fecca880ed8ee15a0cf36ab",
+  "notes": "Importar la lista del cliente (texto o foto) y formatear sin confirmación escrita"
 }

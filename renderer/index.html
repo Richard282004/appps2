@@ -27,6 +27,7 @@
   <main>
     <section class="library">
       <div class="toolbar">
+        <button class="ghost accent" id="importBtn" title="Pegar o subir la lista que mandó el cliente">📋 Lista del cliente</button>
         <input id="search" type="search" placeholder="Buscar juego…" />
         <select id="filter">
           <option value="all">Todos</option>
@@ -133,8 +134,7 @@
         <input id="fmtLabel" maxlength="11" value="PS2" />
       </label>
       <div class="danger hidden" id="fmtWarn">
-        Se va a <b>borrar todo</b> lo que tiene <span id="fmtTarget"></span>. Esto no se puede deshacer.
-        <label class="field">Escribe <b>BORRAR</b> para confirmar <input id="fmtConfirm" autocomplete="off" /></label>
+        Se va a borrar todo lo que tiene <span id="fmtTarget"></span>.
       </div>
       <div class="msg" id="fmtMsg"></div>
       <div class="row end">
@@ -144,8 +144,46 @@
     </div>
   </div>
 
+  <div class="overlay hidden" id="importModal">
+    <div class="modal wide">
+      <div class="mhead">
+        <h2>Lista del cliente</h2>
+        <button class="del big" id="impClose" title="Cerrar">✕</button>
+      </div>
+
+      <div id="impStep1">
+        <p class="hint">Pega el mensaje tal como te lo mandaron, o sube un <b>.txt</b> o una <b>foto</b> de la lista. También puedes arrastrar el archivo aquí.</p>
+        <div class="drop" id="impDrop">
+          <textarea id="impText" placeholder="Ej:&#10;1. gta san andreas&#10;2. god of war 2&#10;- pes 2013&#10;batlefront 2"></textarea>
+        </div>
+        <div class="row end">
+          <button class="ghost" id="impFile">Subir .txt o foto…</button>
+          <button class="primary small" id="impGo">Buscar juegos</button>
+        </div>
+      </div>
+
+      <div id="impStep2" class="hidden imp2">
+        <div class="impPhoto hidden" id="impPhotoBox"><img id="impPhoto" alt="" /></div>
+        <div class="impRes">
+          <div class="impSum" id="impSum"></div>
+          <div class="impFilters">
+            <label class="check"><input type="checkbox" id="impOnlyMarked" /> Solo los marcados en la foto</label>
+          </div>
+          <div class="impList" id="impList"></div>
+        </div>
+      </div>
+
+      <div class="row end hidden" id="impFoot">
+        <button class="ghost" id="impBack">← Volver</button>
+        <button class="ghost" id="impCopyMissing">Copiar los que no tengo</button>
+        <button class="primary small" id="impApply">Marcar juegos</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toasts" id="toasts"></div>
 
+  <script src="match.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

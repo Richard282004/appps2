@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -498,5 +498,145 @@ ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
   } catch (err) {
     log('ERROR', 'disks:format', err);
     return { error: err.message };
+  }
+});
+
+// ---------- importar lista del cliente (texto o foto) ----------
+const IMG_EXT = ['.jpg', '.jpeg', '.png', '.bmp', '.webp', '.heic'];
+
+function readTextFile(file) {
+  const buf = fs.readFileSync(file);
+  const utf8 = buf.toString('utf8');
+  // archivos guardados en Windows a veces vienen en latin1
+  return utf8.includes('�') ? buf.toString('latin1') : utf8.replace(/^﻿/, '');
+}
+
+ipcMain.handle('import:pick', async () => {
+  const r = await dialog.showOpenDialog(win, {
+    properties: ['openFile'],
+    filters: [
+      { name: 'Lista o foto', extensions: ['txt', 'csv', 'md', 'jpg', 'jpeg', 'png', 'bmp', 'webp'] },
+      { name: 'Texto', extensions: ['txt', 'csv', 'md'] },
+      { name: 'Imagen', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] },
+    ],
+  });
+  if (r.canceled) return null;
+  return loadImport(r.filePaths[0]);
+});
+ipcMain.handle('import:load', (_e, file) => loadImport(file));
+
+function loadImport(file) {
+  const ext = path.extname(file).toLowerCase();
+  if (IMG_EXT.includes(ext)) {
+    const img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return { error: 'No pude abrir esa imagen (prueba con JPG o PNG).' };
+    const { width, height } = img.getSize();
+    const preview = img.resize(width > height ? { width: Math.min(width, 900) } : { height: Math.min(height, 900) }).toDataURL();
+    return { type: 'image', path: file, preview, name: path.basename(file) };
+  }
+  try { return { type: 'text', text: readTextFile(file), name: path.basename(file) }; }
+  catch (err) { return { error: err.message }; }
+}
+
+// OCR de Windows 10/11 (Windows.Media.Ocr) — sin instalar nada
+const OCR_PS = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
+function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:OPL_OCR_FILE)) ([Windows.Storage.StorageFile])
+$stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($null -eq $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US')) }
+if ($null -eq $engine) { throw 'NO_OCR_LANG' }
+$result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$lines = foreach ($l in $result.Lines) {
+  $x1 = 1e9; $y1 = 1e9; $x2 = 0; $y2 = 0
+  foreach ($w in $l.Words) { $r = $w.BoundingRect; if ($r.X -lt $x1) { $x1 = $r.X }; if ($r.Y -lt $y1) { $y1 = $r.Y }; if ($r.X + $r.Width -gt $x2) { $x2 = $r.X + $r.Width }; if ($r.Y + $r.Height -gt $y2) { $y2 = $r.Y + $r.Height } }
+  [pscustomobject]@{ t = $l.Text; x = [int]$x1; y = [int]$y1; w = [int]($x2 - $x1); h = [int]($y2 - $y1) }
+}
+@($lines) | ConvertTo-Json -Compress
+`;
+
+// Busca marcas a mano (círculos, puntos, ticks) cerca de cada línea:
+// tinta de color (lápiz azul/rojo) alrededor del texto y tinta oscura a los costados.
+function detectMarks(img, lines) {
+  if (!lines.length) return;
+  const { width: W, height: H } = img.getSize();
+  const bmp = img.toBitmap(); // BGRA
+  // brillo típico del papel
+  const sample = [];
+  for (let i = 0; i < bmp.length; i += 4 * 97) sample.push((bmp[i] + bmp[i + 1] + bmp[i + 2]) / 3);
+  sample.sort((a, b) => a - b);
+  const paper = sample[Math.floor(sample.length * 0.7)] || 200;
+  const darkT = paper * 0.62;
+
+  function region(x0, y0, x1, y1, inner) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+    let n = 0, color = 0, dark = 0;
+    for (let y = y0; y < y1; y += 2) {
+      for (let x = x0; x < x1; x += 2) {
+        if (inner && x >= inner[0] && x < inner[2] && y >= inner[1] && y < inner[3]) continue;
+        const i = (y * W + x) * 4, b = bmp[i], g = bmp[i + 1], r = bmp[i + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        n++;
+        if (mx - mn > 55 && mn < paper * 0.85) color++;
+        else if (mx < darkT) dark++;
+      }
+    }
+    return n ? { color: color / n, dark: dark / n } : { color: 0, dark: 0 };
+  }
+
+  for (const l of lines) {
+    const h = Math.max(l.h, 8);
+    const inner = [l.x - 2, l.y - 2, l.x + l.w + 2, l.y + h + 2];
+    const around = region(l.x - h * 1.2, l.y - h * 0.45, l.x + l.w + h * 1.2, l.y + h * 1.45, inner);
+    const left = region(l.x - h * 2.5, l.y - h * 0.2, l.x - h * 0.25, l.y + h * 1.2);
+    const right = region(l.x + l.w + h * 0.25, l.y - h * 0.2, l.x + l.w + h * 2.5, l.y + h * 1.2);
+    l.ink = around.color * 3 + Math.max(left.dark, left.color * 2) + Math.max(right.dark, right.color * 2) * 0.6;
+  }
+  const inks = lines.map((l) => l.ink).sort((a, b) => a - b);
+  const med = inks[Math.floor(inks.length / 2)];
+  const thr = Math.max(0.035, med * 2.5);
+  // solo cuenta como "marcadas" si es una parte de la lista, no todas
+  const flagged = lines.filter((l) => l.ink > thr);
+  if (flagged.length && flagged.length <= lines.length * 0.8) flagged.forEach((l) => { l.marked = true; });
+}
+
+ipcMain.handle('import:ocr', async (_e, file) => {
+  if (process.platform !== 'win32') return { error: 'La lectura de fotos funciona solo en Windows.' };
+  try {
+    // el OCR de Windows acepta hasta ~2600 px por lado: achicar y pasar a PNG
+    let img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return { error: 'No pude abrir esa imagen.' };
+    const { width, height } = img.getSize();
+    const max = 2400;
+    if (Math.max(width, height) > max) img = img.resize(width > height ? { width: max, quality: 'best' } : { height: max, quality: 'best' });
+    const tmp = path.join(app.getPath('temp'), `opl-ocr-${Date.now()}.png`);
+    fs.writeFileSync(tmp, img.toPNG());
+    const raw = await new Promise((resolve, reject) => {
+      execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', OCR_PS],
+        { windowsHide: true, timeout: 60000, encoding: 'utf8', env: { ...process.env, OPL_OCR_FILE: tmp }, maxBuffer: 4 * 1024 * 1024 },
+        (err, out, errOut) => (err ? reject(new Error((errOut || err.message).trim())) : resolve(out)));
+    });
+    try { fs.unlinkSync(tmp); } catch {}
+    let lines = [];
+    try { lines = JSON.parse(raw.trim() || '[]'); } catch {}
+    if (!Array.isArray(lines)) lines = [lines];
+    lines = lines.filter((l) => l && l.t);
+    detectMarks(img, lines);
+    log('INFO', `OCR: ${lines.length} líneas, ${lines.filter((l) => l.marked).length} con marca`);
+    return { lines };
+  } catch (err) {
+    log('ERROR', 'OCR', err);
+    if (/NO_OCR_LANG/.test(err.message)) return { error: 'Windows no tiene un idioma con OCR instalado. Agrega "Español" o "Inglés" en Configuración → Hora e idioma.' };
+    return { error: 'No pude leer la foto. Prueba con una foto más nítida y derecha.' };
   }
 });

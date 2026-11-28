@@ -146,3 +146,30 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .danger { background: rgba(229,83,75,.1); border: 1px solid rgba(229,83,75,.4); border-radius: 9px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
 .danger-btn { background: var(--bad); border-radius: 8px; padding: 9px 16px; font-weight: 600; }
 .drive.on { border-color: var(--bad); box-shadow: 0 0 0 2px rgba(229,83,75,.25); }
+
+/* ---- importar lista ---- */
+.ghost.accent { border-color: rgba(61,123,253,.6); color: #cfe0ff; white-space: nowrap; }
+.modal.wide { width: min(1100px, 94vw); height: min(780px, 90vh); max-height: none; }
+.mhead { display: flex; justify-content: space-between; align-items: center; }
+.del.big { font-size: 18px; }
+#impStep1 { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.drop { flex: 1; display: flex; border: 2px dashed var(--line); border-radius: 10px; transition: border-color .15s, background .15s; min-height: 0; }
+.drop.over { border-color: var(--accent); background: rgba(61,123,253,.07); }
+.drop textarea { flex: 1; resize: none; background: transparent; border: 0; outline: none; color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; padding: 14px; }
+.imp2 { display: flex; gap: 14px; flex: 1; min-height: 0; }
+.impPhoto { flex: 0 0 38%; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #000; }
+.impPhoto img { width: 100%; display: block; }
+.impRes { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.impSum { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.impList { flex: 1; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.impRow { display: grid; grid-template-columns: 22px 1fr 1.3fr 96px; gap: 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.impRow.off { opacity: .5; }
+.impRow .orig { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.impRow .orig b { color: var(--warn); font-weight: 600; font-size: 11px; margin-right: 4px; }
+.impRow select { width: 100%; height: 32px; background: var(--bg); }
+.impRow select.none { color: var(--muted); }
+.tag.check { background: rgba(229,165,58,.15); color: var(--warn); }
+.tag.sure { background: rgba(47,182,124,.15); color: var(--ok); }
+.tag.none { background: rgba(229,83,75,.15); color: var(--bad); }
+.tag.have { background: rgba(61,123,253,.15); color: #9dbbff; }
+.impOther { width: 100%; height: 32px; background: var(--bg); border: 1px solid var(--accent); border-radius: 7px; color: var(--text); padding: 0 8px; font: inherit; outline: none; }

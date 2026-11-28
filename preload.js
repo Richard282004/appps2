@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
@@ -20,6 +20,10 @@ contextBridge.exposeInMainWorld('api', {
   resetUpdates: () => ipcRenderer.invoke('update:reset'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   version: () => ipcRenderer.invoke('app:version'),
+  importPick: () => ipcRenderer.invoke('import:pick'),
+  importLoad: (f) => ipcRenderer.invoke('import:load', f),
+  importOcr: (f) => ipcRenderer.invoke('import:ocr', f),
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return null; } },
   listDisks: () => ipcRenderer.invoke('disks:list'),
   formatDisk: (n, size, label) => ipcRenderer.invoke('disks:format', n, size, label),
   listDrives: () => ipcRenderer.invoke('drives:list'),

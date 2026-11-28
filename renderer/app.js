@@ -169,7 +169,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -204,14 +204,13 @@ $('drivesList').addEventListener('click', (e) => {
 // ---------- formatear pendrive ----------
 let fmtDisk = null;
 function fmtUpdate() {
-  $('fmtGo').disabled = !fmtDisk || $('fmtConfirm').value.trim().toUpperCase() !== 'BORRAR' || !$('fmtLabel').value.trim();
+  $('fmtGo').disabled = !fmtDisk || !$('fmtLabel').value.trim();
 }
 async function openFormat() {
   fmtDisk = null;
   $('drivesModal').classList.add('hidden');
   $('formatModal').classList.remove('hidden');
   $('fmtWarn').classList.add('hidden');
-  $('fmtConfirm').value = '';
   $('fmtMsg').textContent = '';
   $('fmtMsg').classList.remove('err');
   fmtUpdate();
@@ -236,7 +235,6 @@ async function openFormat() {
   };
 }
 $('drivesFormat').onclick = openFormat;
-$('fmtConfirm').oninput = fmtUpdate;
 $('fmtLabel').oninput = () => { $('fmtLabel').value = $('fmtLabel').value.replace(/[^A-Za-z0-9 _-]/g, ''); fmtUpdate(); };
 $('fmtCancel').onclick = () => $('formatModal').classList.add('hidden');
 $('fmtGo').onclick = async () => {
@@ -249,6 +247,171 @@ $('fmtGo').onclick = async () => {
   $('formatModal').classList.add('hidden');
   toast(`Pendrive "${r.label}" listo en ${r.root} (exFAT + carpetas OPL)`, 'ok');
   await setUsbRoot(r.root);
+};
+
+// ---------- lista del cliente ----------
+const imp = { rows: [], photo: false, hasMarks: false };
+const pct = (x) => `${Math.round(x * 100)}%`;
+
+function impOpen() {
+  $('importModal').classList.remove('hidden');
+  impShowStep(1);
+  setTimeout(() => $('impText').focus(), 50);
+}
+function impShowStep(n) {
+  $('impStep1').classList.toggle('hidden', n !== 1);
+  $('impStep2').classList.toggle('hidden', n !== 2);
+  $('impFoot').classList.toggle('hidden', n !== 2);
+}
+function impBuild(entries) {
+  // entries: [{ t, marked }]
+  imp.rows = [];
+  for (const e of entries) {
+    const r = GameMatcher.matchList(e.t, library)[0];
+    if (!r) continue;
+    r.marked = !!e.marked;
+    imp.rows.push(r);
+  }
+  imp.hasMarks = imp.rows.some((r) => r.marked);
+  const onUsb = usbIds();
+  const byPath = new Map(library.map((x) => [x.path, x]));
+  for (const r of imp.rows) r.include = !!r.choice && (imp.hasMarks ? r.marked : true) && !onUsb.has(byPath.get(r.choice)?.id);
+  $('impOnlyMarked').checked = imp.hasMarks;
+  $('impOnlyMarked').parentElement.classList.toggle('hidden', !imp.photo);
+  impRender();
+  impShowStep(2);
+}
+function impRender() {
+  const onlyMarked = imp.photo && $('impOnlyMarked').checked;
+  const rows = imp.rows.map((r, i) => ({ r, i })).filter(({ r }) => !onlyMarked || r.marked);
+  const ids = usbIds();
+  const byPath = new Map(library.map((x) => [x.path, x]));
+  const c = { sure: 0, check: 0, none: 0 };
+  imp.rows.forEach((r) => { if (!onlyMarked || r.marked) c[r.choice ? r.level === 'none' ? 'check' : r.level : 'none']++; });
+  const chosen = imp.rows.filter((r) => r.include && r.choice).length;
+  $('impSum').innerHTML = `
+    <span class="tag sure">${c.sure} encontrados</span>
+    <span class="tag check">${c.check} para revisar</span>
+    <span class="tag none">${c.none} no los tengo</span>
+    ${imp.photo ? `<span class="tag ${imp.hasMarks ? 'have' : 'cd'}">${imp.hasMarks ? imp.rows.filter((r) => r.marked).length + ' marcados en la foto' : 'no vi marcas: elige tú cuáles'}</span>` : ''}`;
+  $('impApply').textContent = `Marcar ${chosen} juego${chosen === 1 ? '' : 's'}`;
+  $('impApply').disabled = !chosen;
+  if (!$('impAll')) { const dl = document.createElement('datalist'); dl.id = 'impAll'; document.body.appendChild(dl); }
+  $('impAll').innerHTML = library.filter((x) => x.supported && x.id).map((x) => `<option value="${esc(x.name)}"></option>`).join('');
+  $('impList').innerHTML = rows.length ? rows.map(({ r, i }) => {
+    const item = r.choice && byPath.get(r.choice);
+    const level = !r.choice ? 'none' : r.level === 'none' ? 'check' : r.level;
+    const tag = item && ids.has(item.id) ? '<span class="tag have">Ya en pendrive</span>'
+      : `<span class="tag ${level}">${level === 'sure' ? 'Encontrado' : level === 'check' ? 'Revisar' : 'No lo tengo'}</span>`;
+    return `<div class="impRow ${r.include ? '' : 'off'}" data-i="${i}">
+      <input type="checkbox" class="inc" ${r.include ? 'checked' : ''} ${r.choice ? '' : 'disabled'} />
+      <div class="orig" title="${esc(r.line)}">${r.marked ? '<b>● marcado</b>' : ''}${esc(r.line)}</div>
+      <select class="${r.choice ? '' : 'none'}">
+        <option value="">— no lo tengo / ignorar —</option>
+        ${r.options.map((o) => `<option value="${esc(o.item.path)}" ${o.item.path === r.choice ? 'selected' : ''}>${esc(o.item.name)} · ${pct(o.score)}</option>`).join('')}
+        ${r.choice && !r.options.some((o) => o.item.path === r.choice) && item ? `<option value="${esc(item.path)}" selected>${esc(item.name)}</option>` : ''}
+        <option value="__other">Elegir otro juego…</option>
+      </select>
+      ${tag}
+    </div>`;
+  }).join('') : '<div class="empty">No encontré nombres de juegos en la lista.</div>';
+}
+$('impList').addEventListener('change', (e) => {
+  const row = e.target.closest('.impRow');
+  if (!row) return;
+  const r = imp.rows[Number(row.dataset.i)];
+  if (e.target.classList.contains('inc')) r.include = e.target.checked;
+  if (e.target.tagName === 'SELECT') {
+    let v = e.target.value;
+    if (v === '__other') {
+      // reemplazar el desplegable por un buscador con todos los juegos
+      const cell = e.target;
+      const input = document.createElement('input');
+      input.setAttribute('list', 'impAll');
+      input.placeholder = 'Escribe el nombre…';
+      input.className = 'impOther';
+      cell.replaceWith(input);
+      input.focus();
+      input.addEventListener('change', () => {
+        const it = library.find((x) => x.name === input.value && x.supported && x.id);
+        if (it) { r.choice = it.path; r.include = true; r.level = 'sure'; if (!r.options.some((o) => o.item.path === it.path)) r.options.unshift({ item: it, score: 1 }); }
+        impRender();
+      });
+      input.addEventListener('blur', () => setTimeout(impRender, 150));
+      return;
+    }
+    r.choice = v || null;
+    r.include = !!v;
+    if (v && r.level === 'none') r.level = 'check';
+  }
+  impRender();
+});
+$('impOnlyMarked').onchange = impRender;
+async function impHandle(res) {
+  if (!res) return;
+  if (res.error) { toast(res.error, 'err'); return; }
+  if (!library.length) { toast('Primero carga tu biblioteca de juegos.', 'err'); return; }
+  if (res.type === 'text') {
+    imp.photo = false;
+    $('impText').value = res.text;
+    $('impPhotoBox').classList.add('hidden');
+    impBuild(GameMatcher.splitLines(res.text).map((t) => ({ t })));
+    return;
+  }
+  imp.photo = true;
+  $('impPhoto').src = res.preview;
+  $('impPhotoBox').classList.remove('hidden');
+  $('impList').innerHTML = '<div class="empty">Leyendo la foto…</div>';
+  $('impSum').innerHTML = '';
+  impShowStep(2);
+  $('impFoot').classList.add('hidden');
+  const o = await window.api.importOcr(res.path);
+  if (o.error) { toast(o.error, 'err'); impShowStep(1); return; }
+  impBuild(o.lines.flatMap((l) => GameMatcher.splitLines(l.t).map((t) => ({ t, marked: l.marked }))));
+}
+$('importBtn').onclick = impOpen;
+$('impClose').onclick = () => $('importModal').classList.add('hidden');
+$('impBack').onclick = () => impShowStep(1);
+$('impFile').onclick = async () => impHandle(await window.api.importPick());
+$('impGo').onclick = () => {
+  const t = $('impText').value.trim();
+  if (!t) { toast('Pega primero la lista del cliente', 'err'); return; }
+  imp.photo = false;
+  $('impPhotoBox').classList.add('hidden');
+  impBuild(GameMatcher.splitLines(t).map((x) => ({ t: x })));
+};
+$('impText').addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'Enter') $('impGo').click(); });
+['dragenter', 'dragover'].forEach((ev) => $('impDrop').addEventListener(ev, (e) => { e.preventDefault(); $('impDrop').classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => $('impDrop').addEventListener(ev, () => $('impDrop').classList.remove('over')));
+$('impDrop').addEventListener('drop', async (e) => {
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  e.preventDefault();
+  const p = window.api.pathForFile(f);
+  if (p) impHandle(await window.api.importLoad(p));
+});
+// imagen pegada con Ctrl+V (captura de WhatsApp)
+$('impText').addEventListener('paste', async (e) => {
+  const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+  if (!file) return;
+  e.preventDefault();
+  const p = window.api.pathForFile(file);
+  if (p) impHandle(await window.api.importLoad(p));
+  else toast('Guarda la imagen y súbela con "Subir .txt o foto…"', 'err');
+});
+$('impApply').onclick = () => {
+  let n = 0;
+  for (const r of imp.rows) if (r.include && r.choice && !selected.has(r.choice)) { selected.add(r.choice); n++; }
+  $('importModal').classList.add('hidden');
+  $('filter').value = 'all';
+  renderLibrary(); renderUsb();
+  toast(`${n} juegos marcados desde la lista del cliente`, 'ok');
+};
+$('impCopyMissing').onclick = async () => {
+  const miss = imp.rows.filter((r) => !r.choice).map((r) => `- ${r.line}`);
+  if (!miss.length) { toast('Tienes todos los juegos de la lista 🎉', 'ok'); return; }
+  await navigator.clipboard.writeText(`Estos juegos no los tengo:\n${miss.join('\n')}`);
+  toast(`Copiados ${miss.length} juegos que no tienes (para responderle al cliente)`, 'ok');
 };
 
 $('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');
