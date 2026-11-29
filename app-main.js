@@ -36,7 +36,7 @@ function writeJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2));
 }
 
-const defaultSettings = { libraryDir: 'D:\\Juegos Ps2', oplRoot: 'F:\\', oplManagerExe: '', downloadCovers: true, autoUpdate: true, popsKit: '', ps1Pack: [] };
+const defaultSettings = { libraryDir: 'D:\\Juegos Ps2', oplRoot: 'F:\\', oplManagerExe: '', downloadCovers: true, autoUpdate: true, popsKit: '', ps1Pack: [], ps1PackDir: '' };
 
 function createWindow() {
   win = new BrowserWindow({

@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.12.0
+- Pack regalo PS1 desde una carpeta: eliges la carpeta y todos los juegos que tenga aparecen solos en el pack (y en la biblioteca con 🎁).
+
 ## 1.11.0
 - PS1 con POPStarter: detecta juegos BIN/CUE de PS1, los convierte a VCD con el CUE2POPS del kit del usuario (une pistas separadas), crea el lanzador XX.*.ELF, la entrada en conf_apps.cfg y la carátula.
 - Kit de POPStarter configurable en ⚙ (POPS_IOX.PAK, POPSTARTER.ELF, CUE2POPS y carátulas/nombres de PS1). Los archivos del kit nunca se suben al repositorio.

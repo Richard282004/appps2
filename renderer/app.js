@@ -72,7 +72,7 @@ function renderLibrary() {
           ${st.text ? `<span class="badge ${st.cls}">${esc(st.text)}</span>` : ''}
         </div>
         <div class="t">${esc(it.name)}</div>
-        <div class="m">${platLabel(it) ? platLabel(it) + ' · ' : ''}${gb(it.size)}${packSet().has(it.path) ? ' · 🎁' : ''}</div>
+        <div class="m">${platLabel(it) ? platLabel(it) + ' · ' : ''}${gb(it.size)}${inPack(it) ? ' · 🎁' : ''}</div>
       </div>`;
     }
     const sub = it.folder || it.file !== `${it.name}${it.ext}` ? `<small>${esc(it.folder ? `${it.folder}\\${it.file}` : it.file)}</small>` : '';
@@ -81,7 +81,7 @@ function renderLibrary() {
       ${url ? `<img class="cover" loading="lazy" src="${url}" alt="" />` : `<span class="cover ph">?</span>`}
       <div class="name"><b>${esc(it.name)}</b>${sub}</div>
       <span class="mono">${esc(it.id || '')}</span>
-      <span class="tag ${it.platform === 'ps1' ? 'ps1' : 'cd'}">${platLabel(it)}${packSet().has(it.path) ? ' 🎁' : ''}</span>
+      <span class="tag ${it.platform === 'ps1' ? 'ps1' : 'cd'}">${platLabel(it)}${inPack(it) ? ' 🎁' : ''}</span>
       <span class="mono right">${gb(it.size)}</span>
       ${st.text ? `<span class="tag ${st.cls}">${esc(st.text)}</span>` : '<span></span>'}
     </div>`;
@@ -151,11 +151,26 @@ async function loadAll() {
   $('usbPath').textContent = settings.oplRoot;
   $('optCovers').checked = settings.downloadCovers !== false;
   $('libList').innerHTML = '<div class="empty">Leyendo juegos (la primera vez puede tardar un poco)…</div>';
-  const [lib, u] = await Promise.all([window.api.scanLibrary(settings.libraryDir), window.api.usbInfo(settings.oplRoot)]);
+  const packDir = settings.ps1PackDir;
+  const [lib, u, pk] = await Promise.all([
+    window.api.scanLibrary(settings.libraryDir),
+    window.api.usbInfo(settings.oplRoot),
+    packDir ? window.api.scanLibrary(packDir) : Promise.resolve(null),
+  ]);
   usb = u.error ? { games: [], error: u.error } : u;
   if (lib.error) { library = []; $('libList').innerHTML = `<div class="empty">${esc(lib.error)}</div>`; }
   else {
     library = lib.items;
+    // juegos de la carpeta del pack regalo: se suman a la biblioteca marcados como pack
+    if (pk && pk.items) {
+      const byPath = new Map(library.map((x) => [x.path, x]));
+      for (const it of pk.items) {
+        if (byPath.has(it.path)) byPath.get(it.path).fromPack = true;
+        else { it.fromPack = true; library.push(it); }
+      }
+      library.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+    }
+    packError = pk && pk.error ? pk.error : null;
     dupIds = new Map();
     for (const i of library) if (i.id) dupIds.set(i.id, (dupIds.get(i.id) || 0) + 1);
     ps1Ids = new Set(library.filter((i) => i.platform === 'ps1' && i.id).map((i) => i.id));
@@ -889,7 +904,9 @@ $('kitBtn').onclick = async () => {
 // ---------- pack regalo PS1 ----------
 let kitOk = false;
 function packSet() { return new Set(settings.ps1Pack || []); }
-function packItems() { const set = packSet(); return library.filter((x) => set.has(x.path)); }
+function inPack(x) { return x.fromPack || packSet().has(x.path); }
+let packError = null;
+function packItems() { const set = packSet(); return library.filter((x) => x.fromPack || set.has(x.path)); }
 function packButton() {
   const n = packItems().length;
   $('packBtn').textContent = `🎁 Pack regalo PS1${n ? ` (${n})` : ''}`;
@@ -900,15 +917,27 @@ const PACK_SUGGEST = ['Crash Team Racing', 'Spyro Year of the Dragon', 'Rayman',
 function packRender() {
   const items = packItems();
   const bytes = items.reduce((a, x) => a + x.size, 0);
-  $('packSum').innerHTML = `<span class="tag ps1">${items.length} juegos</span><span class="tag cd">${gb(bytes)}</span>${kitOk ? '' : '<span class="tag none">Configura el kit en ⚙ para poder pasarlos</span>'}`;
+  $('packDir').textContent = settings.ps1PackDir || 'Sin carpeta elegida';
+  $('packDirClear').classList.toggle('hidden', !settings.ps1PackDir);
+  $('packSum').innerHTML = `<span class="tag ps1">${items.length} juegos</span><span class="tag cd">${gb(bytes)}</span>${kitOk ? '' : '<span class="tag none">Configura el kit en ⚙ para poder pasarlos</span>'}${packError ? `<span class="tag none">${esc(packError)}</span>` : ''}`;
   $('packList').innerHTML = items.length ? items.map((x) => `
     <div class="pk" data-path="${esc(x.path)}">
       ${coverUrl(x.id) ? `<img class="cover" src="${coverUrl(x.id)}" alt="" />` : '<span class="cover ph">?</span>'}
       <span>${esc(Catalog.displayName(x.name))}</span><small>${gb(x.size)}</small>
-      <button class="del" title="Quitar del pack">✕</button>
-    </div>`).join('') : '<div class="empty">El pack está vacío. Usa "Sugerir los 20 recomendados" o haz click derecho → "Agregar al pack" sobre un juego de PS1.</div>';
+      ${x.fromPack ? '<small title="Está en la carpeta del pack: para sacarlo, sácalo de la carpeta">📁</small>' : '<button class="del" title="Quitar del pack">✕</button>'}
+    </div>`).join('') : '<div class="empty">El pack está vacío. Elige la carpeta donde tienes los juegos de regalo, o haz click derecho → "Agregar al pack" sobre un juego de PS1.</div>';
 }
 $('packBtn').onclick = () => { packRender(); $('packModal').classList.remove('hidden'); };
+$('packDirBtn').onclick = async () => {
+  const d = await window.api.pickFolder(settings.ps1PackDir || settings.libraryDir);
+  if (!d) return;
+  settings.ps1PackDir = d; await save();
+  $('packList').innerHTML = '<div class="empty">Leyendo juegos de la carpeta…</div>';
+  await loadAll(); packRender(); packButton();
+  const n = library.filter((x) => x.fromPack).length;
+  toast(n ? `🎁 ${n} juegos de regalo encontrados en la carpeta` : 'No encontré juegos en esa carpeta (BIN/CUE o ISO)', n ? 'ok' : 'err');
+};
+$('packDirClear').onclick = async () => { settings.ps1PackDir = ''; await save(); await loadAll(); packRender(); packButton(); };
 $('packClose').onclick = () => $('packModal').classList.add('hidden');
 $('packList').addEventListener('click', async (e) => {
   const b = e.target.closest('.del');

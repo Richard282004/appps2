@@ -301,7 +301,12 @@
         <h2>🎁 Pack regalo PS1</h2>
         <button class="del big" id="packClose" title="Cerrar">✕</button>
       </div>
-      <p class="hint">Juegos de PS1 que agregas de regalo en cada pendrive. Para sumar o quitar juegos: click derecho sobre un juego de PS1 en tu biblioteca.</p>
+      <p class="hint">Juegos de PS1 que agregas de regalo en cada pendrive. Pon los juegos en una carpeta y elígela aquí: todo lo que esté en esa carpeta aparece solo en el pack. También puedes sumar juegos sueltos con click derecho → "Agregar al pack".</p>
+      <div class="row" style="align-items:center">
+        <span class="mono" id="packDir" style="flex:1">Sin carpeta elegida</span>
+        <button class="ghost" id="packDirBtn" style="flex:0 0 auto">📁 Elegir carpeta del pack…</button>
+        <button class="link hidden" id="packDirClear" style="flex:0 0 auto">Quitar carpeta</button>
+      </div>
       <div class="impSum" id="packSum"></div>
       <div class="impList" id="packList"></div>
       <div class="row end">

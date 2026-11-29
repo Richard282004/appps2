@@ -1,6 +1,6 @@
 {
-  "version": "1.11.0",
-  "file": "app-1.11.0.asar",
-  "sha256": "bac12c5b3380e77b8730c6f022d764d7e38e8ace2a730953b694947054bf5b18",
-  "notes": "Juegos de PS1 con POPStarter, PS2 en BIN/CUE y pack regalo PS1"
+  "version": "1.12.0",
+  "file": "app-1.12.0.asar",
+  "sha256": "83be733adbf63d321b46b2dccd3dc70775e69430e712641fd99c5e5922fe1a0a",
+  "notes": "Pack regalo PS1 desde una carpeta"
 }
