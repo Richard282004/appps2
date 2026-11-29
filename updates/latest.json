@@ -1,6 +1,6 @@
 {
-  "version": "1.8.0",
-  "file": "app-1.8.0.asar",
-  "sha256": "f75672f9a59fbc093f7c036490bb3c7667426641667e28d8d14e5c85eee85cf6",
-  "notes": "Ranking de juegos más pedidos y lista de los que te piden y no tienes"
+  "version": "1.9.0",
+  "file": "app-1.9.0.asar",
+  "sha256": "c512c58de1901325c75421fb1068ca85a25f565f77cbe62ce706bbb2e211abb6",
+  "notes": "Catálogo en imagen para Facebook y WhatsApp"
 }

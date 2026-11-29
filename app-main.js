@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker, nativeImage, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -728,3 +728,60 @@ ipcMain.handle('stats:forgetMissing', (_e, key) => {
   return true;
 });
 ipcMain.handle('stats:reset', () => { writeJson(statsFile(), { games: {}, missing: {} }); return true; });
+
+// ---------- catálogo en imagen ----------
+// carátulas guardadas en %APPDATA%\OPL Transfer\covers para no bajarlas cada vez
+const coverCacheDir = () => path.join(app.getPath('userData'), 'covers');
+async function coverData(id) {
+  const file = path.join(coverCacheDir(), `${id}.jpg`);
+  const miss = file + '.none';
+  if (fs.existsSync(file)) return fs.readFileSync(file);
+  if (fs.existsSync(miss) && Date.now() - fs.statSync(miss).mtimeMs < 7 * 864e5) return null;
+  try {
+    const res = await net.fetch(COVER_URL(id));
+    fs.mkdirSync(coverCacheDir(), { recursive: true });
+    if (!res.ok) { fs.writeFileSync(miss, ''); return null; }
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.writeFileSync(file, buf);
+    return buf;
+  } catch { return null; }
+}
+ipcMain.handle('covers:many', async (_e, ids) => {
+  const out = {};
+  let i = 0;
+  const queue = [...new Set(ids)];
+  async function worker() {
+    while (queue.length) {
+      const id = queue.shift();
+      const buf = await coverData(id);
+      out[id] = buf ? `data:image/jpeg;base64,${buf.toString('base64')}` : null;
+      send('covers:many-progress', { done: ++i, total: ids.length });
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return out;
+});
+ipcMain.handle('image:copy', (_e, dataUrl) => {
+  clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
+  return true;
+});
+ipcMain.handle('image:save', async (_e, pages, baseName) => {
+  if (pages.length === 1) {
+    const r = await dialog.showSaveDialog(win, { defaultPath: `${baseName}.png`, filters: [{ name: 'Imagen PNG', extensions: ['png'] }] });
+    if (r.canceled) return null;
+    fs.writeFileSync(r.filePath, Buffer.from(pages[0].split(',')[1], 'base64'));
+    shell.showItemInFolder(r.filePath);
+    return r.filePath;
+  }
+  const r = await dialog.showOpenDialog(win, { title: 'Elige la carpeta donde guardar el catálogo', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled) return null;
+  const dir = r.filePaths[0];
+  let first;
+  pages.forEach((p, i) => {
+    const f = path.join(dir, `${baseName} ${String(i + 1).padStart(2, '0')}.png`);
+    fs.writeFileSync(f, Buffer.from(p.split(',')[1], 'base64'));
+    first = first || f;
+  });
+  shell.showItemInFolder(first);
+  return dir;
+});

@@ -74,6 +74,9 @@
           <button class="ghost" id="ordersBtn">🧾 Pedidos</button>
           <button class="ghost" id="rankBtn">🔥 Ranking</button>
         </div>
+        <div class="row">
+          <button class="ghost" id="catBtn">🖼️ Catálogo en imagen</button>
+        </div>
         <button class="link" id="oplExeBtn">Configurar ruta de OPL Manager</button>
         <div id="msg" class="msg"></div>
       </div>
@@ -236,9 +239,52 @@
     </div>
   </div>
 
+  <div class="overlay hidden" id="catModal">
+    <div class="modal wide">
+      <div class="mhead">
+        <h2>🖼️ Catálogo para Facebook / WhatsApp</h2>
+        <button class="del big" id="catClose" title="Cerrar">✕</button>
+      </div>
+      <div class="cat">
+        <div class="catOpts">
+          <label class="field">Título <input id="catTitle" maxlength="40" /></label>
+          <label class="field">Subtítulo <input id="catSub" maxlength="70" placeholder="Ej: Te los cargo en tu pendrive · Envíos a todo Chile" /></label>
+          <label class="field">Pie de página (contacto) <input id="catFoot" maxlength="70" placeholder="Ej: WhatsApp +56 9 1234 5678" /></label>
+          <div class="row">
+            <label class="field">Juegos <select id="catWhich"><option value="all">Todos</option><option value="sel">Solo marcados</option><option value="usb">Los del pendrive</option></select></label>
+            <label class="field">Orden <select id="catSort"><option value="name">A–Z</option><option value="hot">Más pedidos</option></select></label>
+          </div>
+          <div class="row">
+            <label class="field">Por imagen <select id="catPer"><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="0">Todos en una</option></select></label>
+            <label class="field">Columnas <select id="catCols"><option>4</option><option>5</option><option>6</option></select></label>
+          </div>
+          <label class="field">Color
+            <div class="swatches" id="catTheme">
+              <button data-t="azul" style="background:linear-gradient(135deg,#0b1022,#3d7bfd)"></button>
+              <button data-t="negro" style="background:linear-gradient(135deg,#0a0a0b,#555)"></button>
+              <button data-t="rojo" style="background:linear-gradient(135deg,#1a0708,#e5534b)"></button>
+              <button data-t="verde" style="background:linear-gradient(135deg,#06150e,#2fb67c)"></button>
+            </div>
+          </label>
+          <label class="check"><input type="checkbox" id="catHot" checked /> Marcar los 🔥 más pedidos</label>
+          <button class="primary" id="catGo">Generar catálogo</button>
+          <div class="msg" id="catMsg"></div>
+        </div>
+        <div class="catPrev">
+          <div class="catBar hidden" id="catBar">
+            <span id="catInfo"></span>
+            <button class="ghost" id="catSaveAll">💾 Guardar imágenes</button>
+          </div>
+          <div class="catPages" id="catPages"><div class="empty">Elige las opciones y pincha "Generar catálogo".</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toasts" id="toasts"></div>
 
   <script src="match.js"></script>
+  <script src="catalog.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

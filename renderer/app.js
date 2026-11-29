@@ -186,7 +186,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); const z = document.querySelector('.zoom'); if (z) z.remove(); else $('catModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -497,6 +497,112 @@ $('rankCopy').onclick = () => {
 $('rankReset').onclick = async () => {
   if (!confirm('¿Borrar todo el ranking y empezar de cero? (los pedidos guardados no se borran)')) return;
   await window.api.statsReset(); await loadStats(); rankRender(); renderLibrary();
+};
+
+// ---------- catálogo en imagen ----------
+let catPages = [];
+let catTheme = 'azul';
+function catLoadOpts() {
+  const c = settings.catalog || {};
+  $('catTitle').value = c.title || 'Juegos PS2 disponibles';
+  $('catSub').value = c.subtitle || '';
+  $('catFoot').value = c.footer || '';
+  $('catPer').value = String(c.perPage ?? 30);
+  $('catCols').value = String(c.cols || 5);
+  $('catSort').value = c.sort || 'name';
+  $('catHot').checked = c.hotBadge !== false;
+  catTheme = c.theme || 'azul';
+  document.querySelectorAll('#catTheme button').forEach((b) => b.classList.toggle('on', b.dataset.t === catTheme));
+}
+function catOpts() {
+  return {
+    title: $('catTitle').value.trim(), subtitle: $('catSub').value.trim(), footer: $('catFoot').value.trim(),
+    perPage: Number($('catPer').value), cols: Number($('catCols').value), sort: $('catSort').value,
+    hotBadge: $('catHot').checked, theme: catTheme,
+  };
+}
+function catGames(which, sort) {
+  let src;
+  if (which === 'usb') {
+    const ids = usbIds();
+    const byId = new Map(library.filter((x) => x.id).map((x) => [x.id, x]));
+    src = [...ids].map((id) => byId.get(id) || { id, name: (usb.games.find((g) => g.id === id) || {}).file || id });
+  } else {
+    src = library.filter((x) => x.supported && x.id && (which !== 'sel' || selected.has(x.path)));
+  }
+  const seen = new Set();
+  const games = [];
+  for (const it of src) {
+    if (seen.has(it.id)) continue; // sin repetidos
+    seen.add(it.id);
+    const h = hot.get(it.id);
+    games.push({ id: it.id, name: Catalog.displayName(it.name), hot: !!h && h.rank <= 10, score: h ? h.score : 0 });
+  }
+  games.sort(sort === 'hot' ? (a, b) => b.score - a.score || a.name.localeCompare(b.name, 'es') : (a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+  return games;
+}
+function catOpen() { catLoadOpts(); $('catModal').classList.remove('hidden'); }
+$('catBtn').onclick = catOpen;
+$('catClose').onclick = () => $('catModal').classList.add('hidden');
+$('catTheme').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  catTheme = b.dataset.t;
+  document.querySelectorAll('#catTheme button').forEach((x) => x.classList.toggle('on', x === b));
+});
+window.api.onCoversMany((d) => { $('catMsg').textContent = `Bajando carátulas ${d.done}/${d.total}…`; });
+$('catGo').onclick = async () => {
+  const opt = catOpts();
+  settings.catalog = opt; save();
+  const games = catGames($('catWhich').value, opt.sort);
+  if (!games.length) { toast('No hay juegos para el catálogo con esa opción', 'err'); return; }
+  $('catGo').disabled = true;
+  $('catMsg').classList.remove('err');
+  $('catMsg').textContent = 'Preparando carátulas…';
+  try {
+    const covers = await window.api.coversMany(games.map((g) => g.id));
+    $('catMsg').textContent = 'Dibujando…';
+    await new Promise((r) => setTimeout(r, 20));
+    catPages = await Catalog.renderPages(games, covers, opt);
+    const noCover = games.filter((g) => !covers[g.id]).length;
+    $('catMsg').textContent = noCover ? `${noCover} juegos sin carátula disponible (salen con su nombre).` : '';
+    $('catInfo').textContent = `${games.length} juegos · ${catPages.length} imagen${catPages.length === 1 ? '' : 'es'}`;
+    $('catBar').classList.remove('hidden');
+    $('catPages').innerHTML = catPages.map((p, i) => `
+      <div class="catPage" data-i="${i}">
+        <img src="${p}" alt="Página ${i + 1}" />
+        <div class="row">
+          <button class="ghost" data-a="copy">📋 Copiar</button>
+          <button class="ghost" data-a="save">💾 Guardar</button>
+        </div>
+      </div>`).join('');
+  } catch (err) {
+    $('catMsg').textContent = `No se pudo generar: ${err.message}`;
+    $('catMsg').classList.add('err');
+  } finally {
+    $('catGo').disabled = false;
+  }
+};
+$('catPages').addEventListener('click', async (e) => {
+  const page = e.target.closest('.catPage');
+  if (!page) return;
+  const i = Number(page.dataset.i);
+  const a = e.target.closest('button')?.dataset.a;
+  const name = `Catalogo PS2${catPages.length > 1 ? ' ' + (i + 1) : ''}`;
+  if (a === 'copy') { await window.api.imageCopy(catPages[i]); toast('Imagen copiada: pégala en WhatsApp o Facebook con Ctrl+V', 'ok'); return; }
+  if (a === 'save') { if (await window.api.imageSave([catPages[i]], name)) toast('Imagen guardada', 'ok'); return; }
+  if (e.target.tagName === 'IMG') {
+    const z = document.createElement('div');
+    z.className = 'zoom';
+    z.innerHTML = `<img src="${catPages[i]}" alt="" />`;
+    z.onclick = () => z.remove();
+    document.body.appendChild(z);
+  }
+});
+$('catSaveAll').onclick = async () => {
+  if (!catPages.length) return;
+  const r = await window.api.imageSave(catPages, 'Catalogo PS2');
+  if (r) toast(catPages.length > 1 ? `${catPages.length} imágenes guardadas` : 'Imagen guardada', 'ok');
 };
 
 $('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');

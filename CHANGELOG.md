@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.9.0
+- Catálogo en imagen para Facebook/WhatsApp: carátulas en grilla, título, subtítulo, contacto, 4 colores, marca 🔥 de los más pedidos, varias imágenes si son muchos juegos.
+- Copiar la imagen al portapapeles (Ctrl+V en WhatsApp) o guardarla en PNG.
+- Las carátulas quedan guardadas en el PC para no bajarlas de nuevo.
+
 ## 1.8.0
 - Ranking "🔥 Más pedidos": cada juego que pasas a un pendrive suma; los pedidos recientes pesan más (vida media de 60 días), así se actualiza solo.
 - Filtro y orden "Más pedidos" en la biblioteca, etiqueta 🔥 Top 1–10 y botón para marcar los N más pedidos de una vez.
