@@ -4,7 +4,8 @@ const gb = (b) => (b == null ? '—' : b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` :
 
 let settings = {};
 let view = 'list';
-const coverUrl = (id) => id ? `https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/${id.replace('_', '-').replace('.', '')}.jpg` : null;
+let customCovers = {};
+const coverUrl = (id) => !id ? null : customCovers[id] ? customCovers[id] : `https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/${id.replace('_', '-').replace('.', '')}.jpg`;
 let library = [];
 let usb = { games: [] };
 const selected = new Set();
@@ -15,7 +16,8 @@ let dupIds = new Map();
 let hot = new Map(); // id → { score, total, rank }
 let stats = { games: [], missing: [] };
 async function loadStats() {
-  stats = await window.api.statsGet();
+  const r = await window.api.statsGet().catch(() => null);
+  stats = r && Array.isArray(r.games) ? r : { games: [], missing: [] };
   hot = new Map(stats.games.map((g, i) => [g.key, { ...g, rank: i + 1 }]));
 }
 function status(item) {
@@ -111,7 +113,7 @@ function renderUsb() {
   $('usbCount').textContent = usb.games.length ? `(${usb.games.length})` : '';
   $('usbList').innerHTML = usb.games.length
     ? usb.games.sort((a, b) => a.file.localeCompare(b.file)).map((g, i) => `
-      <div class="usbItem" title="${esc(g.dir)}\\${esc(g.file)}">
+      <div class="usbItem" data-id="${esc(g.id || '')}" data-name="${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''))}" title="${esc(g.dir)}\\${esc(g.file)}">
         ${g.id ? `<img loading="lazy" src="${coverUrl(g.id)}" alt="" />` : '<span class="mini"></span>'}
         <span class="dot ${g.cover ? 'ok' : ''}" title="${g.cover ? 'Con carátula' : 'Sin carátula'}"></span>
         <span class="n">${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''))}</span>
@@ -606,6 +608,43 @@ $('catSaveAll').onclick = async () => {
   if (r) toast(catPages.length > 1 ? `${catPages.length} imágenes guardadas` : 'Imagen guardada', 'ok');
 };
 
+// ---------- carátulas propias: click derecho o arrastrar una imagen sobre el juego ----------
+async function afterCoverChange(r, name) {
+  if (!r) return;
+  if (r.error) { toast(r.error, 'err'); return; }
+  if (r.info) { toast(r.info); return; }
+  customCovers = await window.api.coversCustom();
+  renderLibrary();
+  await refreshUsb();
+  toast(r.removed ? `Volvió la carátula original de ${name}` : `Carátula de ${name} guardada${r.usbUpdated ? ' y actualizada en el pendrive' : ''}`, 'ok');
+}
+function gameFromEl(el) {
+  const row = el.closest('.item, .card-g, .usbItem');
+  if (!row) return null;
+  if (row.classList.contains('usbItem')) return row.dataset.id ? { id: row.dataset.id, name: row.dataset.name } : null;
+  const it = library.find((x) => x.path === row.dataset.path);
+  return it && it.id ? { id: it.id, name: it.name } : null;
+}
+for (const box of ['libList', 'usbList']) {
+  $(box).addEventListener('contextmenu', async (e) => {
+    const g = gameFromEl(e.target);
+    if (!g) return;
+    e.preventDefault();
+    afterCoverChange(await window.api.gameMenu(g), g.name);
+  });
+  $(box).addEventListener('dragover', (e) => { if (gameFromEl(e.target) && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.target.closest('.item, .card-g, .usbItem').classList.add('dropcov'); } });
+  $(box).addEventListener('dragleave', (e) => e.target.closest?.('.dropcov')?.classList.remove('dropcov'));
+  $(box).addEventListener('drop', async (e) => {
+    const g = gameFromEl(e.target);
+    const f = e.dataTransfer.files[0];
+    document.querySelectorAll('.dropcov').forEach((x) => x.classList.remove('dropcov'));
+    if (!g || !f) return;
+    e.preventDefault();
+    if (!/^image\//.test(f.type)) { toast('Arrastra una imagen (JPG o PNG)', 'err'); return; }
+    afterCoverChange(await window.api.coverSetFromFile(g.id, window.api.pathForFile(f)), g.name);
+  });
+}
+
 $('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');
 $('drivesOther').onclick = async () => {
   $('drivesModal').classList.add('hidden');
@@ -816,6 +855,7 @@ $('oplExeBtn2').onclick = () => $('oplExeBtn').click();
   const us = await window.api.updateStatus();
   if (us.loadError) toast('La actualización no cargó bien, se usó la versión original.', 'err');
   await loadStats();
+  customCovers = (await window.api.coversCustom().catch(() => null)) || {};
   await loadAll();
   // si el pendrive guardado no está, buscar uno con OPL automáticamente
   if (usb.error) {

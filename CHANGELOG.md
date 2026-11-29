@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.10.0
+- Carátulas propias: click derecho sobre un juego → desde archivo, pegar imagen copiada o buscar en Google. También se puede arrastrar una imagen encima del juego.
+- La carátula propia se usa en la app, en el catálogo y al pasar el juego al pendrive (si el juego ya está en el pendrive, se actualiza al tiro).
+- Opción para volver a la carátula original.
+
 ## 1.9.1
 - Botón "🖼️ Catálogo" también arriba, junto a ⚙; el panel derecho ahora hace scroll en pantallas chicas.
 

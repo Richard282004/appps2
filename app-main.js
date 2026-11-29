@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker, nativeImage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker, nativeImage, clipboard, Menu } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -217,6 +218,13 @@ ipcMain.handle('transfer:cancel', () => { cancelRequested = true; return true; }
 async function downloadCover(id, oplRoot) {
   const artDir = path.join(oplRoot, 'ART');
   const dest = path.join(artDir, `${id}_COV.jpg`);
+  const custom = customCoverPath(id);
+  if (fs.existsSync(custom)) {
+    // la carátula que puso el usuario manda, aunque ya haya otra en el pendrive
+    await fsp.mkdir(artDir, { recursive: true });
+    await fsp.copyFile(custom, dest);
+    return 'ok';
+  }
   if (fs.existsSync(dest)) return 'exists';
   await fsp.mkdir(artDir, { recursive: true });
   const res = await net.fetch(COVER_URL(id));
@@ -733,6 +741,7 @@ ipcMain.handle('stats:reset', () => { writeJson(statsFile(), { games: {}, missin
 // carátulas guardadas en %APPDATA%\OPL Transfer\covers para no bajarlas cada vez
 const coverCacheDir = () => path.join(app.getPath('userData'), 'covers');
 async function coverData(id) {
+  if (fs.existsSync(customCoverPath(id))) return fs.readFileSync(customCoverPath(id));
   const file = path.join(coverCacheDir(), `${id}.jpg`);
   const miss = file + '.none';
   if (fs.existsSync(file)) return fs.readFileSync(file);
@@ -785,3 +794,87 @@ ipcMain.handle('image:save', async (_e, pages, baseName) => {
   shell.showItemInFolder(first);
   return dir;
 });
+
+// ---------- carátulas personalizadas ----------
+const customCoverDir = () => path.join(app.getPath('userData'), 'covers-custom');
+function customCoverPath(id) { return path.join(customCoverDir(), `${id}.jpg`); }
+
+function customCoverList() {
+  const out = {};
+  let files = [];
+  try { files = fs.readdirSync(customCoverDir()); } catch {}
+  for (const f of files) {
+    if (!f.endsWith('.jpg')) continue;
+    const full = path.join(customCoverDir(), f);
+    out[f.slice(0, -4)] = `${pathToFileURL(full).href}?v=${Math.round(fs.statSync(full).mtimeMs)}`;
+  }
+  return out;
+}
+ipcMain.handle('covers:custom', () => customCoverList());
+
+// si el juego ya está en el pendrive, actualizar también su carátula ahí
+function pushCoverToUsb(id) {
+  const st = { ...defaultSettings, ...readJson(settingsFile(), {}) };
+  const root = st.oplRoot;
+  try {
+    if (!root || !fs.existsSync(root)) return false;
+    const onUsb = ['DVD', 'CD'].some((sub) => {
+      try { return fs.readdirSync(path.join(root, sub)).some((f) => f.toUpperCase().startsWith(id.toUpperCase())); } catch { return false; }
+    });
+    if (!onUsb) return false;
+    fs.mkdirSync(path.join(root, 'ART'), { recursive: true });
+    fs.copyFileSync(customCoverPath(id), path.join(root, 'ART', `${id}_COV.jpg`));
+    return true;
+  } catch (err) { log('ERROR', 'pushCoverToUsb', err); return false; }
+}
+
+function saveCustomCover(id, img) {
+  if (!img || img.isEmpty()) return { error: 'Esa imagen no se pudo abrir.' };
+  const { width, height } = img.getSize();
+  // tamaño de carátula de PS2 que OPL carga sin problemas
+  const target = height > 560 ? img.resize({ height: 560, quality: 'best' }) : img;
+  if (width < 60 || height < 60) return { error: 'La imagen es muy chica.' };
+  fs.mkdirSync(customCoverDir(), { recursive: true });
+  fs.writeFileSync(customCoverPath(id), target.toJPEG(90));
+  // la caché del catálogo ya no sirve para este juego
+  try { fs.unlinkSync(path.join(coverCacheDir(), `${id}.jpg`)); } catch {}
+  const usbUpdated = pushCoverToUsb(id);
+  log('INFO', `carátula personalizada para ${id}${usbUpdated ? ' (copiada al pendrive)' : ''}`);
+  return { ok: true, usbUpdated };
+}
+
+ipcMain.handle('covers:setFromFile', async (_e, id, file) => {
+  if (!file) {
+    const r = await dialog.showOpenDialog(win, { title: 'Elige la carátula', properties: ['openFile'], filters: [{ name: 'Imagen', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] }] });
+    if (r.canceled) return null;
+    file = r.filePaths[0];
+  }
+  return saveCustomCover(id, nativeImage.createFromPath(file));
+});
+
+ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
+  const hasCustom = fs.existsSync(customCoverPath(game.id));
+  const clipImg = clipboard.readImage();
+  let clicked = false;
+  const done = (r) => resolve(r);
+  const click = (fn) => () => { clicked = true; fn(); };
+  const menu = Menu.buildFromTemplate([
+    { label: game.name, enabled: false },
+    { type: 'separator' },
+    { label: 'Poner carátula desde archivo…', click: click(async () => {
+      const r = await dialog.showOpenDialog(win, { title: `Carátula para ${game.name}`, properties: ['openFile'], filters: [{ name: 'Imagen', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] }] });
+      done(r.canceled ? null : saveCustomCover(game.id, nativeImage.createFromPath(r.filePaths[0])));
+    }) },
+    { label: 'Pegar carátula copiada (imagen del portapapeles)', enabled: !clipImg.isEmpty(), click: click(() => done(saveCustomCover(game.id, clipImg))) },
+    { label: 'Buscar carátula en Google…', click: click(() => {
+      shell.openExternal(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${game.name} ps2 cover`)}`);
+      done({ info: 'Copia la imagen (click derecho → Copiar imagen) y vuelve a "Pegar carátula copiada".' });
+    }) },
+    { type: 'separator' },
+    { label: 'Quitar mi carátula (volver a la original)', enabled: hasCustom, click: click(() => {
+      try { fs.unlinkSync(customCoverPath(game.id)); } catch {}
+      done({ ok: true, removed: true });
+    }) },
+  ]);
+  menu.popup({ window: win, callback: () => setTimeout(() => { if (!clicked) done(null); }, 250) });
+}));
