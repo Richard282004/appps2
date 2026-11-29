@@ -48,7 +48,8 @@ select { background: var(--panel2); border: 1px solid var(--line); border-radius
 .tag.cd { background: var(--panel2); color: var(--muted); }
 input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 
-aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; background: var(--panel); }
+aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; background: var(--panel); overflow-y: auto; }
+.card.grow { min-height: 180px; }
 .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
 .card.grow { flex: 1; min-height: 0; }
 .card h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }

@@ -543,6 +543,7 @@ function catGames(which, sort) {
 }
 function catOpen() { catLoadOpts(); $('catModal').classList.remove('hidden'); }
 $('catBtn').onclick = catOpen;
+$('catBtnTop').onclick = catOpen;
 $('catClose').onclick = () => $('catModal').classList.add('hidden');
 $('catTheme').addEventListener('click', (e) => {
   const b = e.target.closest('button');

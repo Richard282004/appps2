@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.9.1
+- Botón "🖼️ Catálogo" también arriba, junto a ⚙; el panel derecho ahora hace scroll en pantallas chicas.
+
 ## 1.9.0
 - Catálogo en imagen para Facebook/WhatsApp: carátulas en grilla, título, subtítulo, contacto, 4 colores, marca 🔥 de los más pedidos, varias imágenes si son muchos juegos.
 - Copiar la imagen al portapapeles (Ctrl+V en WhatsApp) o guardarla en PNG.

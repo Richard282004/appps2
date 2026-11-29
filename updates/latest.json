@@ -1,6 +1,6 @@
 {
-  "version": "1.9.0",
-  "file": "app-1.9.0.asar",
-  "sha256": "c512c58de1901325c75421fb1068ca85a25f565f77cbe62ce706bbb2e211abb6",
-  "notes": "Catálogo en imagen para Facebook y WhatsApp"
+  "version": "1.9.1",
+  "file": "app-1.9.1.asar",
+  "sha256": "394f48e4300571230d1d1490f8d4eec93b7aba5d7ea3e7df5eb900cd9b3b8e18",
+  "notes": "Botón de Catálogo arriba y panel con scroll"
 }
