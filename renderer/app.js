@@ -5,7 +5,10 @@ const gb = (b) => (b == null ? '—' : b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` :
 let settings = {};
 let view = 'list';
 let customCovers = {};
-const coverUrl = (id) => !id ? null : customCovers[id] ? customCovers[id] : `https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/${id.replace('_', '-').replace('.', '')}.jpg`;
+let psxCovers = {}; // carátulas de PS1 del kit
+let ps1Ids = new Set();
+const coverUrl = (id) => !id ? null : customCovers[id] ? customCovers[id] : psxCovers[id] ? psxCovers[id] : ps1Ids.has(id) ? null : `https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/${id.replace('_', '-').replace('.', '')}.jpg`;
+const platLabel = (it) => !it.supported ? '' : it.platform === 'ps1' ? 'PS1' : it.platform === 'ps2cd' ? 'CD·bin' : it.dvd ? 'DVD' : 'CD';
 let library = [];
 let usb = { games: [] };
 const selected = new Set();
@@ -21,7 +24,7 @@ async function loadStats() {
   hot = new Map(stats.games.map((g, i) => [g.key, { ...g, rank: i + 1 }]));
 }
 function status(item) {
-  if (!item.supported) return { cls: 'bad', text: `Convertir a ISO (${item.ext})`, pick: false };
+  if (!item.supported) return { cls: 'bad', text: item.problem || `Convertir a ISO (${item.ext})`, pick: false };
   if (!item.id) return { cls: 'bad', text: 'Sin ID', pick: false };
   if (usbIds().has(item.id)) return { cls: 'ok', text: 'En el pendrive', pick: true };
   if ((dupIds.get(item.id) || 0) > 1) return { cls: 'dup', text: 'Repetido en el PC', pick: true };
@@ -40,6 +43,8 @@ function visibleItems() {
     if (f === 'usb') return st.cls === 'ok';
     if (f === 'bad') return st.cls === 'bad';
     if (f === 'hot') return (hot.get(it.id)?.score || 0) > 0;
+    if (f === 'ps1') return it.platform === 'ps1';
+    if (f === 'ps2') return it.platform !== 'ps1';
     return true;
   });
 }
@@ -67,7 +72,7 @@ function renderLibrary() {
           ${st.text ? `<span class="badge ${st.cls}">${esc(st.text)}</span>` : ''}
         </div>
         <div class="t">${esc(it.name)}</div>
-        <div class="m">${it.supported ? (it.dvd ? 'DVD' : 'CD') + ' · ' : ''}${gb(it.size)}</div>
+        <div class="m">${platLabel(it) ? platLabel(it) + ' · ' : ''}${gb(it.size)}${packSet().has(it.path) ? ' · 🎁' : ''}</div>
       </div>`;
     }
     const sub = it.folder || it.file !== `${it.name}${it.ext}` ? `<small>${esc(it.folder ? `${it.folder}\\${it.file}` : it.file)}</small>` : '';
@@ -76,7 +81,7 @@ function renderLibrary() {
       ${url ? `<img class="cover" loading="lazy" src="${url}" alt="" />` : `<span class="cover ph">?</span>`}
       <div class="name"><b>${esc(it.name)}</b>${sub}</div>
       <span class="mono">${esc(it.id || '')}</span>
-      <span class="tag cd">${it.supported ? (it.dvd ? 'DVD' : 'CD') : ''}</span>
+      <span class="tag ${it.platform === 'ps1' ? 'ps1' : 'cd'}">${platLabel(it)}${packSet().has(it.path) ? ' 🎁' : ''}</span>
       <span class="mono right">${gb(it.size)}</span>
       ${st.text ? `<span class="tag ${st.cls}">${esc(st.text)}</span>` : '<span></span>'}
     </div>`;
@@ -105,6 +110,9 @@ function renderUsb() {
   $('selText').textContent = selBytes ? `Seleccionado: ${gb(selBytes)}` : '';
 
   const big = fat ? selItems.filter((i) => i.size > 4294967295).length : 0;
+  const ps1Sel = selItems.filter((i) => i.platform === 'ps1').length;
+  if (ps1Sel && !kitOk) setMsg(`Marcaste ${ps1Sel} de PS1: configura el kit de POPStarter en ⚙ para poder pasarlos.`, true);
+  else if (ps1Sel && /exFAT/i.test(usb.fsType || '')) setMsg(`PS1 en exFAT: la memory card de la consola necesita los .IRX del kit.`);
   const n = selItems.length;
   $('transferBtn').textContent = `Pasar ${n} juego${n === 1 ? '' : 's'}${selBytes ? ` (${gb(selBytes)})` : ''}`;
   $('transferBtn').disabled = !n || !!usb.error || (usb.free != null && selBytes > usb.free);
@@ -113,10 +121,10 @@ function renderUsb() {
   $('usbCount').textContent = usb.games.length ? `(${usb.games.length})` : '';
   $('usbList').innerHTML = usb.games.length
     ? usb.games.sort((a, b) => a.file.localeCompare(b.file)).map((g, i) => `
-      <div class="usbItem" data-id="${esc(g.id || '')}" data-name="${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''))}" title="${esc(g.dir)}\\${esc(g.file)}">
+      <div class="usbItem" data-id="${esc(g.id || '')}" data-name="${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.(iso|vcd)$/i, ''))}" title="${esc(g.dir)}\\${esc(g.file)}">
         ${g.id ? `<img loading="lazy" src="${coverUrl(g.id)}" alt="" />` : '<span class="mini"></span>'}
         <span class="dot ${g.cover ? 'ok' : ''}" title="${g.cover ? 'Con carátula' : 'Sin carátula'}"></span>
-        <span class="n">${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''))}</span>
+        <span class="n">${esc(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.(iso|vcd)$/i, ''))}</span>
         <button class="del" data-i="${i}" title="Borrar del pendrive">✕</button>
       </div>`).join('')
     : `<div class="empty">${usb.error ? esc(usb.error) : 'Sin juegos todavía'}</div>`;
@@ -150,6 +158,8 @@ async function loadAll() {
     library = lib.items;
     dupIds = new Map();
     for (const i of library) if (i.id) dupIds.set(i.id, (dupIds.get(i.id) || 0) + 1);
+    ps1Ids = new Set(library.filter((i) => i.platform === 'ps1' && i.id).map((i) => i.id));
+    psxCovers = ps1Ids.size ? ((await window.api.kitCovers([...ps1Ids]).catch(() => null)) || {}) : {};
     renderLibrary();
   }
   for (const p of [...selected]) if (!library.some((i) => i.path === p)) selected.delete(p);
@@ -188,7 +198,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); const z = document.querySelector('.zoom'); if (z) z.remove(); else $('catModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); $('packModal').classList.add('hidden'); const z = document.querySelector('.zoom'); if (z) z.remove(); else $('catModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -513,6 +523,7 @@ function catLoadOpts() {
   $('catCols').value = String(c.cols || 5);
   $('catSort').value = c.sort || 'name';
   $('catHot').checked = c.hotBadge !== false;
+  $('catPs1').checked = !!c.ps1;
   catTheme = c.theme || 'azul';
   document.querySelectorAll('#catTheme button').forEach((b) => b.classList.toggle('on', b.dataset.t === catTheme));
 }
@@ -520,7 +531,7 @@ function catOpts() {
   return {
     title: $('catTitle').value.trim(), subtitle: $('catSub').value.trim(), footer: $('catFoot').value.trim(),
     perPage: Number($('catPer').value), cols: Number($('catCols').value), sort: $('catSort').value,
-    hotBadge: $('catHot').checked, theme: catTheme,
+    hotBadge: $('catHot').checked, theme: catTheme, ps1: $('catPs1').checked,
   };
 }
 function catGames(which, sort) {
@@ -530,7 +541,7 @@ function catGames(which, sort) {
     const byId = new Map(library.filter((x) => x.id).map((x) => [x.id, x]));
     src = [...ids].map((id) => byId.get(id) || { id, name: (usb.games.find((g) => g.id === id) || {}).file || id });
   } else {
-    src = library.filter((x) => x.supported && x.id && (which !== 'sel' || selected.has(x.path)));
+    src = library.filter((x) => x.supported && x.id && (which !== 'sel' || selected.has(x.path)) && ($('catPs1').checked || x.platform !== 'ps1'));
   }
   const seen = new Set();
   const games = [];
@@ -613,6 +624,7 @@ async function afterCoverChange(r, name) {
   if (!r) return;
   if (r.error) { toast(r.error, 'err'); return; }
   if (r.info) { toast(r.info); return; }
+  if (r.pack) return;
   customCovers = await window.api.coversCustom();
   renderLibrary();
   await refreshUsb();
@@ -623,14 +635,23 @@ function gameFromEl(el) {
   if (!row) return null;
   if (row.classList.contains('usbItem')) return row.dataset.id ? { id: row.dataset.id, name: row.dataset.name } : null;
   const it = library.find((x) => x.path === row.dataset.path);
-  return it && it.id ? { id: it.id, name: it.name } : null;
+  return it && it.id ? { id: it.id, name: it.name, platform: it.platform, path: it.path, inPack: packSet().has(it.path) } : null;
 }
 for (const box of ['libList', 'usbList']) {
   $(box).addEventListener('contextmenu', async (e) => {
     const g = gameFromEl(e.target);
     if (!g) return;
     e.preventDefault();
-    afterCoverChange(await window.api.gameMenu(g), g.name);
+    const r = await window.api.gameMenu(g);
+    if (r && r.pack) {
+      const set = packSet();
+      r.pack === 'add' ? set.add(g.path) : set.delete(g.path);
+      settings.ps1Pack = [...set]; await save();
+      renderLibrary(); packButton();
+      toast(r.pack === 'add' ? `🎁 ${g.name} agregado al pack regalo` : `${g.name} quitado del pack regalo`, 'ok');
+      return;
+    }
+    afterCoverChange(r, g.name);
   });
   $(box).addEventListener('dragover', (e) => { if (gameFromEl(e.target) && e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.target.closest('.item, .card-g, .usbItem').classList.add('dropcov'); } });
   $(box).addEventListener('dragleave', (e) => e.target.closest?.('.dropcov')?.classList.remove('dropcov'));
@@ -705,7 +726,7 @@ $('transferBtn').onclick = async () => {
   const done = items.filter((_, i) => r.results[i] && r.results[i].status === 'ok');
   lastOrder = done.length ? {
     id: `p${Date.now()}`, date: new Date().toISOString(), usb: settings.oplRoot,
-    games: done.map((g) => ({ name: g.name, id: g.id, size: g.size })), bytes: done.reduce((a, g) => a + g.size, 0),
+    games: done.map((g) => ({ name: Catalog.displayName(g.name), id: g.id, size: g.size, platform: g.platform })), bytes: done.reduce((a, g) => a + g.size, 0),
   } : null;
   $('orderBox').classList.toggle('hidden', !lastOrder);
   loadStats();
@@ -718,8 +739,14 @@ let lastOrder = null;
 const fmtDate = (d) => new Date(d).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const money = (v) => { const n = Number(String(v || '').replace(/[^\d]/g, '')); return n ? '$' + n.toLocaleString('es-CL') : ''; };
 function waMessage({ client, games, bytes, price, date }) {
-  const lines = [`🎮 *Juegos PS2${client ? ' – ' + client : ''}*`, `📅 ${fmtDate(date || Date.now())}`, '', `*${games.length} juego${games.length === 1 ? '' : 's'}:*`];
-  games.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach((g, i) => lines.push(`${i + 1}. ${g.name}`));
+  const ps2 = games.filter((g) => g.platform !== 'ps1');
+  const ps1 = games.filter((g) => g.platform === 'ps1');
+  const lines = [`🎮 *Juegos PS2${client ? ' – ' + client : ''}*`, `📅 ${fmtDate(date || Date.now())}`, '', `*${ps2.length} juego${ps2.length === 1 ? '' : 's'}:*`];
+  ps2.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach((g, i) => lines.push(`${i + 1}. ${g.name}`));
+  if (ps1.length) {
+    lines.push('', `🎁 *De regalo, ${ps1.length} de PS1:*`);
+    ps1.slice().sort((a, b) => a.name.localeCompare(b.name, 'es')).forEach((g, i) => lines.push(`${i + 1}. ${g.name}`));
+  }
   lines.push('', `💾 Total: ${gb(bytes)}`);
   if (money(price)) lines.push(`💰 Valor: ${money(price)}`);
   return lines.join('\n');
@@ -734,7 +761,7 @@ $('ordSave').onclick = async () => {
 };
 $('usbCopyBtn').onclick = () => {
   if (!usb.games.length) { toast('El pendrive no tiene juegos', 'err'); return; }
-  const games = usb.games.map((g) => ({ name: g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.iso$/i, ''), size: g.size || 0 }));
+  const games = usb.games.map((g) => ({ name: g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.(iso|vcd)$/i, ''), size: g.size || 0, platform: g.platform }));
   copyText(waMessage({ games, bytes: games.reduce((a, g) => a + g.size, 0) }), `Lista de ${games.length} juegos copiada`);
 };
 
@@ -839,7 +866,76 @@ $('settingsBtn').onclick = async () => {
   $('optAuto').checked = settings.autoUpdate !== false;
   $('verText').textContent = await window.api.version();
   $('setMsg').textContent = '';
+  kitRender();
   $('settingsModal').classList.remove('hidden');
+};
+async function kitRender() {
+  $('kitPath').textContent = settings.popsKit || 'Sin configurar';
+  if (!settings.popsKit) { $('kitState').textContent = 'Elige la carpeta de tu kit (la que trae Requeridos, Dependencias y Arte).'; return; }
+  const k = await window.api.kitStatus(settings.popsKit);
+  kitOk = k.ok;
+  $('kitState').innerHTML = k.ok
+    ? `<span style="color:var(--ok)">✓ Listo</span> · ${k.covers} carátulas${k.names ? ' · base de nombres' : ''}`
+    : `<span style="color:var(--bad)">Falta: ${[!k.pak && 'POPS_IOX.PAK', !k.elf && 'POPSTARTER.ELF', !k.cue2pops && 'CUE2POPS.EXE'].filter(Boolean).join(', ')}</span>`;
+}
+$('kitBtn').onclick = async () => {
+  const d = await window.api.kitPick();
+  if (!d) return;
+  settings.popsKit = d; await save();
+  await kitRender();
+  if (kitOk) { toast('Kit de POPStarter listo para PS1', 'ok'); loadAll(); }
+};
+
+// ---------- pack regalo PS1 ----------
+let kitOk = false;
+function packSet() { return new Set(settings.ps1Pack || []); }
+function packItems() { const set = packSet(); return library.filter((x) => set.has(x.path)); }
+function packButton() {
+  const n = packItems().length;
+  $('packBtn').textContent = `🎁 Pack regalo PS1${n ? ` (${n})` : ''}`;
+}
+const PACK_SUGGEST = ['Crash Team Racing', 'Spyro Year of the Dragon', 'Rayman', 'Metal Gear Solid', 'Resident Evil 2', 'Silent Hill', 'Final Fantasy VII',
+  'Castlevania Symphony of the Night', 'Tekken 3', 'Gran Turismo 2', 'Winning Eleven 2002', 'Tony Hawk Pro Skater 2', 'Yu-Gi-Oh Forbidden Memories',
+  'Harry Potter Piedra Filosofal', 'Medal of Honor', 'Driver', 'Tomb Raider II', 'Twisted Metal 2', 'MediEvil', 'Digimon World'];
+function packRender() {
+  const items = packItems();
+  const bytes = items.reduce((a, x) => a + x.size, 0);
+  $('packSum').innerHTML = `<span class="tag ps1">${items.length} juegos</span><span class="tag cd">${gb(bytes)}</span>${kitOk ? '' : '<span class="tag none">Configura el kit en ⚙ para poder pasarlos</span>'}`;
+  $('packList').innerHTML = items.length ? items.map((x) => `
+    <div class="pk" data-path="${esc(x.path)}">
+      ${coverUrl(x.id) ? `<img class="cover" src="${coverUrl(x.id)}" alt="" />` : '<span class="cover ph">?</span>'}
+      <span>${esc(Catalog.displayName(x.name))}</span><small>${gb(x.size)}</small>
+      <button class="del" title="Quitar del pack">✕</button>
+    </div>`).join('') : '<div class="empty">El pack está vacío. Usa "Sugerir los 20 recomendados" o haz click derecho → "Agregar al pack" sobre un juego de PS1.</div>';
+}
+$('packBtn').onclick = () => { packRender(); $('packModal').classList.remove('hidden'); };
+$('packClose').onclick = () => $('packModal').classList.add('hidden');
+$('packList').addEventListener('click', async (e) => {
+  const b = e.target.closest('.del');
+  if (!b) return;
+  const set = packSet(); set.delete(b.closest('.pk').dataset.path);
+  settings.ps1Pack = [...set]; await save(); packRender(); packButton(); renderLibrary();
+});
+$('packSuggest').onclick = async () => {
+  const ps1 = library.filter((x) => x.platform === 'ps1' && x.supported);
+  if (!ps1.length) { toast('No encontré juegos de PS1 (BIN/CUE) en tu biblioteca', 'err'); return; }
+  const set = packSet();
+  let n = 0;
+  const miss = [];
+  for (const r of GameMatcher.matchList(PACK_SUGGEST.join('\n'), ps1)) {
+    if (r.choice && r.level !== 'none') { if (!set.has(r.choice)) n++; set.add(r.choice); } else miss.push(r.line);
+  }
+  settings.ps1Pack = [...set]; await save(); packRender(); packButton(); renderLibrary();
+  toast(`${n} juegos agregados al pack${miss.length ? `. No tienes: ${miss.join(', ')}` : ''}`, miss.length ? '' : 'ok');
+};
+$('packClear').onclick = async () => { if (!confirm('¿Vaciar el pack regalo?')) return; settings.ps1Pack = []; await save(); packRender(); packButton(); renderLibrary(); };
+$('packMark').onclick = () => {
+  const ids = usbIds();
+  let n = 0;
+  for (const x of packItems()) if (!ids.has(x.id) && !selected.has(x.path)) { selected.add(x.path); n++; }
+  $('packModal').classList.add('hidden');
+  renderLibrary(); renderUsb();
+  toast(n ? `🎁 ${n} juegos de PS1 marcados de regalo` : 'Los juegos del pack ya están en el pendrive o marcados', n ? 'ok' : '');
 };
 $('settingsClose').onclick = () => $('settingsModal').classList.add('hidden');
 $('optAuto').onchange = async () => { settings.autoUpdate = $('optAuto').checked; await save(); };
@@ -856,7 +952,9 @@ $('oplExeBtn2').onclick = () => $('oplExeBtn').click();
   if (us.loadError) toast('La actualización no cargó bien, se usó la versión original.', 'err');
   await loadStats();
   customCovers = (await window.api.coversCustom().catch(() => null)) || {};
+  if (settings.popsKit) kitOk = !!(await window.api.kitStatus(settings.popsKit).catch(() => ({}))).ok;
   await loadAll();
+  packButton();
   // si el pendrive guardado no está, buscar uno con OPL automáticamente
   if (usb.error) {
     const drives = await window.api.listDrives();

@@ -36,6 +36,8 @@
           <option value="usb">Ya en el pendrive</option>
           <option value="bad">Con problemas</option>
           <option value="hot">🔥 Más pedidos</option>
+          <option value="ps2">Solo PS2</option>
+          <option value="ps1">Solo PS1</option>
         </select>
         <select id="sort">
           <option value="name">A–Z</option>
@@ -77,6 +79,9 @@
         </div>
         <div class="row">
           <button class="ghost" id="catBtn">🖼️ Catálogo en imagen</button>
+        </div>
+        <div class="row">
+          <button class="ghost" id="packBtn">🎁 Pack regalo PS1</button>
         </div>
         <button class="link" id="oplExeBtn">Configurar ruta de OPL Manager</button>
         <div id="msg" class="msg"></div>
@@ -120,6 +125,13 @@
       <h2>Configuración</h2>
       <label class="check"><input type="checkbox" id="optAuto" /> Actualizar automáticamente al abrir la app</label>
       <div class="kv"><span>Versión instalada</span><b id="verText">—</b></div>
+      <div class="card">
+        <h3>PS1 · Kit de POPStarter</h3>
+        <div class="kv small"><span id="kitPath">Sin configurar</span></div>
+        <div class="kv small"><span id="kitState"></span></div>
+        <div class="row"><button class="ghost" id="kitBtn">Elegir carpeta del kit…</button></div>
+        <p class="hint">Para PS1 en pendrive <b>exFAT</b>, la memory card de la consola debe tener los .IRX del kit (carpetas POPSTARTER y SYS-CONF). En FAT32 funciona sin eso.</p>
+      </div>
       <div class="row">
         <button class="ghost" id="checkUpdBtn">Buscar actualizaciones</button>
         <button class="ghost" id="oplExeBtn2">Ruta de OPL Manager</button>
@@ -268,6 +280,7 @@
             </div>
           </label>
           <label class="check"><input type="checkbox" id="catHot" checked /> Marcar los 🔥 más pedidos</label>
+          <label class="check"><input type="checkbox" id="catPs1" /> Incluir juegos de PS1</label>
           <button class="primary" id="catGo">Generar catálogo</button>
           <div class="msg" id="catMsg"></div>
         </div>
@@ -278,6 +291,23 @@
           </div>
           <div class="catPages" id="catPages"><div class="empty">Elige las opciones y pincha "Generar catálogo".</div></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="packModal">
+    <div class="modal wide">
+      <div class="mhead">
+        <h2>🎁 Pack regalo PS1</h2>
+        <button class="del big" id="packClose" title="Cerrar">✕</button>
+      </div>
+      <p class="hint">Juegos de PS1 que agregas de regalo en cada pendrive. Para sumar o quitar juegos: click derecho sobre un juego de PS1 en tu biblioteca.</p>
+      <div class="impSum" id="packSum"></div>
+      <div class="impList" id="packList"></div>
+      <div class="row end">
+        <button class="ghost" id="packSuggest">Sugerir los 20 recomendados</button>
+        <button class="ghost" id="packClear">Vaciar pack</button>
+        <button class="primary small" id="packMark">Marcar el pack para pasar</button>
       </div>
     </div>
   </div>

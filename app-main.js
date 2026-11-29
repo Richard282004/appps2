@@ -6,7 +6,8 @@ const fsp = require('fs/promises');
 const { execFile, spawn } = require('child_process');
 const { pipeline } = require('stream/promises');
 const { Transform } = require('stream');
-const { readGameId, idFromName, isDvdImage } = require('./lib/iso');
+const { readGameId, readDiscInfo, idFromName, isDvdImage } = require('./lib/iso');
+const { describeDisc, prepareSingleBin, ps2BinToIso, findKit, kitGameName, kitCover } = require('./lib/ps1');
 
 const GAME_EXT = ['.iso'];
 const UNSUPPORTED_EXT = ['.bin', '.cue', '.img', '.mdf', '.nrg', '.cso', '.zip', '.rar', '.7z'];
@@ -35,7 +36,7 @@ function writeJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2));
 }
 
-const defaultSettings = { libraryDir: 'D:\\Juegos Ps2', oplRoot: 'F:\\', oplManagerExe: '', downloadCovers: true, autoUpdate: true };
+const defaultSettings = { libraryDir: 'D:\\Juegos Ps2', oplRoot: 'F:\\', oplManagerExe: '', downloadCovers: true, autoUpdate: true, popsKit: '', ps1Pack: [] };
 
 function createWindow() {
   win = new BrowserWindow({
@@ -156,19 +157,30 @@ ipcMain.handle('library:scan', async (_e, libraryDir) => {
       const ext = path.extname(e.name).toLowerCase();
       if (!GAME_EXT.includes(ext) && !UNSUPPORTED_EXT.includes(ext)) continue;
       if (ext === '.bin' && entries.some((x) => x.name.toLowerCase().endsWith('.cue'))) continue; // el .cue ya lo representa
+      if (/^opltransfer-.*\.cue$/i.test(e.name)) continue; // .cue temporal de la app
       const st = await fsp.stat(full);
       const display = folderName && depth > 0 ? `${folderName}` : cleanName(e.name);
-      const item = { path: full, file: e.name, name: display, size: st.size, ext, supported: GAME_EXT.includes(ext), folder: folderName || null };
+      const isDisc = ext === '.cue' || ext === '.bin';
+      const item = { path: full, file: e.name, name: display, size: st.size, ext, supported: GAME_EXT.includes(ext) || isDisc, folder: folderName || null, platform: 'ps2' };
       if (item.supported) {
-        const key = `${full}|${st.size}|${st.mtimeMs}`;
-        if (cache[key]) {
-          Object.assign(item, cache[key]);
-        } else {
-          const id = readGameId(full) || idFromName(e.name);
-          const dvd = isDvdImage(full, st.size);
-          cache[key] = { id, dvd };
-          Object.assign(item, { id, dvd });
+        const key = `v2|${full}|${st.size}|${st.mtimeMs}`;
+        if (!cache[key]) {
+          if (isDisc) {
+            const d = describeDisc(full);
+            cache[key] = d.error
+              ? { id: null, platform: null, discError: d.error }
+              : { id: d.id, platform: d.platform === 'ps1' ? 'ps1' : d.platform === 'ps2' ? 'ps2cd' : null, discSize: d.size, dvd: false };
+          } else {
+            const info = readDiscInfo(full);
+            const id = (info && info.id) || idFromName(e.name);
+            cache[key] = { id, platform: info && info.platform === 'ps1' ? 'ps1iso' : 'ps2', dvd: isDvdImage(full, st.size) };
+          }
         }
+        const c = cache[key];
+        Object.assign(item, { id: c.id, dvd: c.dvd, platform: c.platform || 'ps2' });
+        if (c.discSize) item.size = c.discSize;
+        if (isDisc && !c.platform) { item.supported = false; item.problem = c.discError || 'BIN sin datos de juego'; }
+        if (c.platform === 'ps1iso') { item.supported = false; item.problem = 'PS1 en ISO: necesita BIN/CUE'; }
       }
       items.push(item);
     }
@@ -198,9 +210,24 @@ ipcMain.handle('usb:info', async (_e, oplRoot) => {
       let id = idFromName(f);
       if (!id) id = readGameId(path.join(dir, f));
       const cover = id ? fs.existsSync(path.join(oplRoot, 'ART', `${id}_COV.jpg`)) || fs.existsSync(path.join(oplRoot, 'ART', `${id}_COV.png`)) : false;
-      games.push({ file: f, dir: sub, id, size, cover });
+      games.push({ file: f, dir: sub, id, size, cover, platform: 'ps2' });
     }
   }
+  // PS1 (POPStarter): POPS/<ID>.<nombre>.VCD
+  try {
+    const pops = path.join(oplRoot, 'POPS');
+    const files = await fsp.readdir(pops);
+    for (const f of files.filter((x) => /\.VCD\.part$/i.test(x))) { try { await fsp.unlink(path.join(pops, f)); } catch {} }
+    for (const f of files) {
+      if (!/\.VCD$/i.test(f)) continue;
+      const base = f.slice(0, -4);
+      const id = idFromName(f);
+      let size = 0;
+      try { size = (await fsp.stat(path.join(pops, f))).size; } catch {}
+      const cover = fs.existsSync(path.join(oplRoot, 'ART', `XX.${base}.ELF_COV.jpg`)) || fs.existsSync(path.join(oplRoot, 'ART', `XX.${base}.ELF_COV.png`));
+      games.push({ file: f, dir: 'POPS', id, size, cover, platform: 'ps1' });
+    }
+  } catch {}
   const fsType = await getFileSystem(oplRoot);
   const missing = OPL_DIRS.filter((d) => !fs.existsSync(path.join(oplRoot, d)));
   return { games, fsType, missing, ...(await freeSpace(oplRoot)) };
@@ -269,12 +296,16 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
       if (!it.id) { results.push({ name: it.name, status: 'sin ID (no se pudo leer el ISO)' }); doneBytes += it.size; continue; }
       if (isFat32 && it.size > FAT32_LIMIT) { results.push({ name: it.name, status: 'pesa más de 4 GB y el pendrive es FAT32' }); doneBytes += it.size; continue; }
 
-      const sub = it.dvd ? 'DVD' : 'CD';
+      const plat = it.platform || 'ps2';
+      const isPs1 = plat === 'ps1';
+      const sub = isPs1 ? 'POPS' : it.dvd ? 'DVD' : 'CD';
       const destDir = path.join(oplRoot, sub);
       await fsp.mkdir(destDir, { recursive: true });
-      const destName = oplFileName(it.id, it.name);
+      const ps1Base = isPs1 ? ps1BaseName(it.id, it.name) : null;
+      const destName = isPs1 ? `${ps1Base}.VCD` : oplFileName(it.id, it.name);
       const dest = path.join(destDir, destName);
       const tmp = dest + '.part';
+      let ps1Cleanup = null;
 
       let copied = 0;
       const started = Date.now();
@@ -296,17 +327,48 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
       }, 300);
 
       try {
-        await pipeline(fs.createReadStream(it.path, { highWaterMark: 4 * 1024 * 1024 }), counter, fs.createWriteStream(tmp));
-        const written = (await fsp.stat(tmp)).size;
-        if (written !== it.size) throw new Error(`copia incompleta (${written} de ${it.size} bytes)`);
-        await fsp.rename(tmp, dest);
-        log('INFO', `copiado ${it.name} -> ${sub}\\${destName}`);
         let cover = null;
-        if (opts.downloadCovers) {
+        if (isPs1) {
+          // ---- PS1: BIN/CUE → VCD con cue2pops + lanzador de POPStarter ----
+          const kit = findKit(readSettings().popsKit);
+          if (!kit.ok) throw new Error('falta configurar el kit de POPStarter (⚙ Configuración)');
+          await ensurePopsBase(oplRoot, kit);
+          const disc = describeDisc(it.path);
+          if (disc.error) throw new Error(disc.error);
+          const prep = await prepareSingleBin(disc, path.join(app.getPath('temp'), `opl-ps1-${Date.now()}`), (f) => { copied = Math.round(f * it.size * 0.3); });
+          ps1Cleanup = async () => {
+            try { await fsp.unlink(prep.cuePath); } catch {}
+            if (prep.merged) { try { await fsp.rm(path.dirname(prep.binPath), { recursive: true, force: true }); } catch {} }
+          };
+          const base = prep.merged ? it.size * 0.3 : 0;
+          const expected = fs.statSync(prep.binPath).size + 0x100000;
+          await runCue2pops(kit.cue2pops, prep.cuePath, tmp, (bytes) => { copied = Math.round(base + Math.min(1, bytes / expected) * (it.size - base)); });
+          const written = (await fsp.stat(tmp)).size;
+          if (written < expected - 0x100000) throw new Error(`conversión incompleta (${written} bytes)`);
+          await fsp.rename(tmp, dest);
+          await fsp.copyFile(kit.elf, path.join(destDir, `XX.${ps1Base}.ELF`));
+          await addConfApp(oplRoot, ps1Title(it, kit), `mass:/POPS/XX.${ps1Base}.ELF`);
+          cover = await ps1Cover(it.id, ps1Base, oplRoot, kit);
+          log('INFO', `PS1 ${it.name} -> POPS\\${destName}`);
+        } else if (plat === 'ps2cd') {
+          // ---- PS2 en BIN/CUE: se pasa a ISO de 2048 bytes por sector ----
+          const disc = describeDisc(it.path);
+          if (disc.error) throw new Error(disc.error);
+          await ps2BinToIso(disc, tmp, (f) => { copied = Math.round(f * it.size); }, () => cancelRequested);
+          await fsp.rename(tmp, dest);
+          log('INFO', `PS2 (bin) ${it.name} -> ${sub}\\${destName}`);
+        } else {
+          await pipeline(fs.createReadStream(it.path, { highWaterMark: 4 * 1024 * 1024 }), counter, fs.createWriteStream(tmp));
+          const written = (await fsp.stat(tmp)).size;
+          if (written !== it.size) throw new Error(`copia incompleta (${written} de ${it.size} bytes)`);
+          await fsp.rename(tmp, dest);
+          log('INFO', `copiado ${it.name} -> ${sub}\\${destName}`);
+        }
+        if (!isPs1 && opts.downloadCovers) {
           try { cover = await downloadCover(it.id, oplRoot); } catch { cover = 'error'; }
         }
-        results.push({ name: it.name, status: 'ok', dest: `${sub}\\${destName}`, cover });
-        try { recordRequests([{ id: it.id, name: it.name }]); } catch (e) { log('ERROR', 'stats', e); }
+        results.push({ name: it.name, status: 'ok', dest: `${sub}\\${destName}`, cover, platform: plat });
+        if (!isPs1) { try { recordRequests([{ id: it.id, name: it.name }]); } catch (e) { log('ERROR', 'stats', e); } }
       } catch (err) {
         try { await fsp.unlink(tmp); } catch {}
         log('ERROR', `fallo copiando ${it.name}`, err);
@@ -314,6 +376,7 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
         results.push({ name: it.name, status: cancelRequested ? 'cancelado' : `error: ${msg}` });
       } finally {
         clearInterval(timer);
+        if (ps1Cleanup) await ps1Cleanup();
         doneBytes += it.size;
       }
     }
@@ -335,11 +398,20 @@ ipcMain.handle('usb:delete', async (_e, oplRoot, game) => {
   const file = path.join(oplRoot, game.dir, game.file);
   const r = await dialog.showMessageBox(win, {
     type: 'warning', buttons: ['Cancelar', 'Borrar'], defaultId: 0, cancelId: 0,
-    message: `¿Borrar ${game.file} del pendrive?`, detail: 'Se elimina el ISO del pendrive (tu copia en el PC no se toca).',
+    message: `¿Borrar ${game.file} del pendrive?`, detail: 'Se elimina del pendrive (tu copia en el PC no se toca).',
   });
   if (r.response !== 1) return false;
   await fsp.unlink(file);
   try { await fsp.unlink(path.join(oplRoot, game.dir, 'games.bin')); } catch {}
+  if (game.dir === 'POPS') {
+    // PS1: también su lanzador, su entrada en OPL, carátula y carpeta de partidas guardadas
+    const base = game.file.replace(/\.VCD$/i, '');
+    for (const f of [path.join(oplRoot, 'POPS', `XX.${base}.ELF`), path.join(oplRoot, 'ART', `XX.${base}.ELF_COV.jpg`), path.join(oplRoot, 'ART', `XX.${base}.ELF_COV.png`)]) {
+      try { await fsp.unlink(f); } catch {}
+    }
+    try { await fsp.rm(path.join(oplRoot, 'POPS', base), { recursive: true, force: true }); } catch {}
+    await removeConfApp(oplRoot, `mass:/POPS/XX.${base}.ELF`);
+  }
   return true;
 });
 
@@ -742,6 +814,8 @@ ipcMain.handle('stats:reset', () => { writeJson(statsFile(), { games: {}, missin
 const coverCacheDir = () => path.join(app.getPath('userData'), 'covers');
 async function coverData(id) {
   if (fs.existsSync(customCoverPath(id))) return fs.readFileSync(customCoverPath(id));
+  const kc = kitCover(findKitCached(), id);
+  if (kc) return fs.readFileSync(kc);
   const file = path.join(coverCacheDir(), `${id}.jpg`);
   const miss = file + '.none';
   if (fs.existsSync(file)) return fs.readFileSync(file);
@@ -870,6 +944,12 @@ ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
       shell.openExternal(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${game.name} ps2 cover`)}`);
       done({ info: 'Copia la imagen (click derecho → Copiar imagen) y vuelve a "Pegar carátula copiada".' });
     }) },
+    ...(game.platform === 'ps1' ? [
+      { type: 'separator' },
+      game.inPack
+        ? { label: '🎁 Quitar del pack regalo PS1', click: click(() => done({ pack: 'remove' })) }
+        : { label: '🎁 Agregar al pack regalo PS1', click: click(() => done({ pack: 'add' })) },
+    ] : []),
     { type: 'separator' },
     { label: 'Quitar mi carátula (volver a la original)', enabled: hasCustom, click: click(() => {
       try { fs.unlinkSync(customCoverPath(game.id)); } catch {}
@@ -878,3 +958,113 @@ ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
   ]);
   menu.popup({ window: win, callback: () => setTimeout(() => { if (!clicked) done(null); }, 250) });
 }));
+
+// ---------- PS1 (POPStarter) ----------
+function readSettings() { return { ...defaultSettings, ...readJson(settingsFile(), {}) }; }
+
+function shortTitle(it) {
+  // conservar el número de disco ("Final Fantasy VII CD2") para no confundir los discos
+  const disc = String(it.name).match(/\b(?:disc|disco|cd)\s*(\d)\b/i);
+  const t = cleanName(it.name).replace(/\s*[\(\[][^\)\]]*[\)\]]/g, '').replace(/[^\w .,'!&+-]/g, '').replace(/\s+/g, ' ').trim();
+  return disc && !new RegExp(`CD\\s*${disc[1]}$`, 'i').test(t) ? `${t} CD${disc[1]}` : t;
+}
+// nombre del VCD/ELF: "SLUS_005.94.Crash Bandicoot" (corto para POPStarter)
+function ps1BaseName(id, name) {
+  const full = shortTitle({ name });
+  const m = full.match(/ CD\d$/);
+  const t = (m ? full.slice(0, -4).slice(0, 16).trim() + m[0] : full.slice(0, 20).trim()) || 'Juego';
+  return `${id}.${t}`;
+}
+function ps1Title(it, kit) {
+  const t = shortTitle(it) || kitGameName(kit, it.id) || it.id;
+  return t.replace(/=/g, '-').slice(0, 40);
+}
+
+// archivos de POPStarter que van una sola vez en el pendrive
+async function ensurePopsBase(root, kit) {
+  const pops = path.join(root, 'POPS');
+  await fsp.mkdir(pops, { recursive: true });
+  const pak = path.join(pops, 'POPS_IOX.PAK');
+  if (!fs.existsSync(pak) || fs.statSync(pak).size !== fs.statSync(kit.pak).size) await fsp.copyFile(kit.pak, pak);
+  const elf = path.join(pops, 'POPSTARTER.ELF');
+  if (!fs.existsSync(elf)) await fsp.copyFile(kit.elf, elf);
+}
+
+// conf_apps.cfg (raíz del pendrive): lista de apps que muestra OPL
+async function addConfApp(root, title, target) {
+  const f = path.join(root, 'conf_apps.cfg');
+  let lines = [];
+  try { lines = (await fsp.readFile(f, 'utf8')).split(/\r?\n/).filter(Boolean); } catch {}
+  lines = lines.filter((l) => !l.endsWith(`=${target}`));
+  let t = title, n = 2;
+  while (lines.some((l) => l.startsWith(`${t}=`))) t = `${title} (${n++})`;
+  lines.push(`${t}=${target}`);
+  await fsp.writeFile(f, lines.join('\r\n') + '\r\n');
+}
+async function removeConfApp(root, target) {
+  const f = path.join(root, 'conf_apps.cfg');
+  try {
+    const lines = (await fsp.readFile(f, 'utf8')).split(/\r?\n/).filter((l) => l && !l.endsWith(`=${target}`));
+    await fsp.writeFile(f, lines.join('\r\n') + (lines.length ? '\r\n' : ''));
+  } catch {}
+}
+
+// carátula de PS1: la propia del usuario o la del kit, con los dos nombres que usa OPL
+async function ps1Cover(id, base, root, kit) {
+  const src = fs.existsSync(customCoverPath(id)) ? customCoverPath(id) : kitCover(kit, id);
+  if (!src) return 'notfound';
+  const art = path.join(root, 'ART');
+  await fsp.mkdir(art, { recursive: true });
+  const ext = path.extname(src).toLowerCase() === '.png' ? 'png' : 'jpg';
+  await fsp.copyFile(src, path.join(art, `XX.${base}.ELF_COV.${ext}`));
+  await fsp.copyFile(src, path.join(art, `${id}_COV.${ext}`));
+  return 'ok';
+}
+
+let cue2popsChild = null;
+function runCue2pops(exe, cue, out, onBytes) {
+  return new Promise((resolve, reject) => {
+    try { fs.unlinkSync(out); } catch {}
+    const child = execFile(exe, [cue, out], { cwd: path.dirname(cue), windowsHide: true, timeout: 30 * 60 * 1000, maxBuffer: 8 << 20 },
+      (err, stdout, stderr) => {
+        clearInterval(t);
+        cue2popsChild = null;
+        if (cancelRequested) return reject(new Error('cancelado'));
+        if (!fs.existsSync(out)) return reject(new Error(`cue2pops no generó el VCD ${String(stdout || stderr || (err && err.message) || '').trim().slice(-200)}`));
+        resolve();
+      });
+    cue2popsChild = child;
+    const t = setInterval(() => {
+      if (cancelRequested) { try { child.kill(); } catch {} }
+      try { onBytes(fs.statSync(out).size); } catch {}
+    }, 400);
+  });
+}
+
+ipcMain.handle('kit:status', (_e, dir) => {
+  const k = findKit(dir || readSettings().popsKit);
+  let covers = 0;
+  try { covers = k.art ? fs.readdirSync(k.art).filter((f) => /_COV\.(jpg|png)$/i.test(f)).length : 0; } catch {}
+  return { ok: k.ok, pak: !!k.pak, elf: !!k.elf, cue2pops: !!k.cue2pops, covers, names: !!k.ids };
+});
+ipcMain.handle('kit:pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Elige la carpeta de tu kit de POPStarter', properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+// carátulas de PS1 desde el kit, para mostrarlas en la app
+ipcMain.handle('kit:covers', (_e, ids) => {
+  const k = findKit(readSettings().popsKit);
+  const out = {};
+  for (const id of ids || []) {
+    const f = kitCover(k, id);
+    if (f) out[id] = pathToFileURL(f).href;
+  }
+  return out;
+});
+
+let kitCache = { dir: null, at: 0, kit: null };
+function findKitCached() {
+  const dir = readSettings().popsKit;
+  if (kitCache.dir !== dir || Date.now() - kitCache.at > 60000) kitCache = { dir, at: Date.now(), kit: findKit(dir) };
+  return kitCache.kit;
+}

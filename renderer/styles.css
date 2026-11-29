@@ -218,3 +218,6 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 60; overflow: auto; display: flex; justify-content: center; padding: 30px; cursor: zoom-out; }
 .zoom img { max-width: 760px; width: 100%; height: fit-content; border-radius: 10px; }
 .dropcov { outline: 2px dashed var(--accent); outline-offset: -2px; background: rgba(61,123,253,.12) !important; }
+.tag.ps1 { background: rgba(160,110,255,.16); color: #c8a8ff; }
+.modal .card { background: var(--bg); }
+.pk { display: grid; grid-template-columns: 34px 1fr 90px 28px; gap: 10px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }

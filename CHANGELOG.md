@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.11.0
+- PS1 con POPStarter: detecta juegos BIN/CUE de PS1, los convierte a VCD con el CUE2POPS del kit del usuario (une pistas separadas), crea el lanzador XX.*.ELF, la entrada en conf_apps.cfg y la carátula.
+- Kit de POPStarter configurable en ⚙ (POPS_IOX.PAK, POPSTARTER.ELF, CUE2POPS y carátulas/nombres de PS1). Los archivos del kit nunca se suben al repositorio.
+- PS2 en BIN/CUE: se convierte a ISO automáticamente al pasarlo.
+- Pack regalo PS1: armarlo con click derecho o con los 20 recomendados, y marcarlo para pasar de una vez.
+- Filtros "Solo PS2" / "Solo PS1", etiqueta PS1, PS1 opcional en el catálogo y sección "De regalo" en el resumen para WhatsApp.
+- Borrar un PS1 del pendrive también quita su lanzador, su entrada en OPL y su carátula.
+
 ## 1.10.0
 - Carátulas propias: click derecho sobre un juego → desde archivo, pegar imagen copiada o buscar en Google. También se puede arrastrar una imagen encima del juego.
 - La carátula propia se usa en la app, en el catálogo y al pasar el juego al pendrive (si el juego ya está en el pendrive, se actualiza al tiro).
