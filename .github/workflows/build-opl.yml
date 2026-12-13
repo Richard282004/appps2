@@ -5,6 +5,9 @@ on:
     branches: [opl-carrusel]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -43,3 +46,13 @@ jobs:
         with:
           name: OPL-carrusel
           path: paquete
+
+      - name: Guardar el resultado en la rama opl-carrusel-build
+        run: |
+          cd paquete
+          git init -q -b opl-carrusel-build
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "OPL carrusel compilado desde ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" opl-carrusel-build
