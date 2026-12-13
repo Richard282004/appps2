@@ -1,0 +1,45 @@
+name: Compilar OPL carrusel
+
+on:
+  push:
+    branches: [opl-carrusel]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    steps:
+      - name: Bajar este repo (parche y tema)
+        uses: actions/checkout@v4
+
+      - name: Bajar OPL (versión fija)
+        run: |
+          git config --global --add safe.directory '*'
+          git clone https://github.com/ps2homebrew/Open-PS2-Loader opl-src
+          cd opl-src
+          git checkout b3a2199795fe89ba7e2dd7b843354472dff2c3eb
+
+      - name: Aplicar parche del carrusel
+        run: |
+          cd opl-src
+          git apply --verbose ../carrusel.patch
+
+      - name: Compilar
+        run: |
+          cd opl-src
+          make --trace clean release
+          ls -la *.ELF
+
+      - name: Armar paquete
+        run: |
+          mkdir -p paquete/THM
+          cp opl-src/OPNPS2LD-*.ELF paquete/OPNPS2LD.ELF
+          cp -r opl-tema/thm_DisenoNuevo paquete/THM/
+          ls -R paquete
+
+      - name: Subir ELF y tema
+        uses: actions/upload-artifact@v4
+        with:
+          name: OPL-carrusel
+          path: paquete
