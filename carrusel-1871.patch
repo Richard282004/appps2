@@ -1,0 +1,198 @@
+diff --git a/include/themes.h b/include/themes.h
+index 03eede15..954f0278 100644
+--- a/include/themes.h
++++ b/include/themes.h
+@@ -61,6 +61,7 @@ typedef struct
+ typedef struct
+ {
+     int displayedItems;
++    int hidden;
+ 
+     const char *decorator;
+     mutable_image_t *decoratorImage;
+diff --git a/src/themes.c b/src/themes.c
+index 3076cda1..216d5f78 100644
+--- a/src/themes.c
++++ b/src/themes.c
+@@ -46,6 +46,7 @@ enum ELEM_ATTRIBUTE_TYPE {
+     ELEM_TYPE_HINT_TEXT,
+     ELEM_TYPE_INFO_HINT_TEXT,
+     ELEM_TYPE_LOADING_ICON,
++    ELEM_TYPE_ITEMS_CAROUSEL,
+ 
+     ELEM_TYPE_COUNT
+ };
+@@ -74,6 +75,7 @@ static const char *elementsType[ELEM_TYPE_COUNT] = {
+     "HintText",
+     "InfoHintText",
+     "LoadingIcon",
++    "ItemsCarousel",
+ };
+ 
+ // Common functions for Text ////////////////////////////////////////////////////////////////////////////////////////////////
+@@ -554,6 +556,135 @@ static void initGameImage(const char *themePath, config_set_t *themeConfig, them
+         LOG("THEMES GameImage %s: NO pattern, elem disabled !!\n", name);
+ }
+ 
++// ItemsCarousel ////////////////////////////////////////////////////////////////////////////////////////////////////////////
++// Carrusel horizontal de caratulas: la del juego seleccionado al centro (mas grande y con marco
++// del color de seleccion) y N caratulas a cada lado, mas chicas y atenuadas.
++// Claves del tema: <name>_x/_y (centro), _width/_height (caratula central), _side_width/_side_height,
++// _items (caratulas por lado), _gap, _pattern (COV), _count (cache), _default (imagen si no hay caratula).
++
++typedef struct
++{
++    mutable_image_t *image;
++    int sideItems;
++    int sideWidth;
++    int sideHeight;
++    int gap;
++    int frame;
++} items_carousel_t;
++
++static void drawCarouselCover(struct menu_list *menu, items_carousel_t *carousel, theme_element_t *elem, submenu_list_t *ps, int x, int y, int w, int h, u64 color, int selected)
++{
++    GSTEXTURE *texture = getGameImageTexture(carousel->image->cache, menu->item->userdata, &ps->item);
++    if (selected && carousel->frame > 0)
++        rmDrawRect(x - carousel->frame, y - carousel->frame, w + 2 * carousel->frame, h + 2 * carousel->frame, gTheme->selTextColor);
++
++    if (texture && texture->Mem)
++        rmDrawPixmap(texture, x, y, ALIGN_NONE, w, h, elem->scaled, color);
++    else if (carousel->image->defaultTexture)
++        rmDrawPixmap(&carousel->image->defaultTexture->source, x, y, ALIGN_NONE, w, h, elem->scaled, color);
++    else {
++        // sin caratula: rectangulo oscuro con el nombre del juego
++        rmDrawRect(x, y, w, h, GS_SETREG_RGBA(0x10, 0x18, 0x30, 0x60));
++        fntRenderString(elem->font, x + 6, y + (h >> 1), ALIGN_NONE, w - 12, h, submenuItemGetText(&ps->item), selected ? gTheme->selTextColor : elem->color);
++    }
++}
++
++static void drawItemsCarousel(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
++{
++    if (!item)
++        return;
++
++    items_carousel_t *carousel = (items_carousel_t *)elem->extended;
++    int cx = elem->posX, cy = elem->posY;
++    int bigW = elem->width, bigH = elem->height;
++    u64 dim = GS_SETREG_RGBA(0x58, 0x58, 0x58, 0x80);
++    int i;
++
++    // lado izquierdo (anteriores) y derecho (siguientes)
++    submenu_list_t *left = item, *right = item;
++    int leftX = cx - (bigW >> 1) - carousel->gap;
++    int rightX = cx + (bigW >> 1) + carousel->gap;
++    for (i = 0; i < carousel->sideItems; i++) {
++        int w = carousel->sideWidth - i * (carousel->sideWidth / 6);
++        int h = carousel->sideHeight - i * (carousel->sideHeight / 6);
++        if (left)
++            left = left->prev;
++        if (right)
++            right = right->next;
++        if (left) {
++            leftX -= w;
++            drawCarouselCover(menu, carousel, elem, left, leftX, cy - (h >> 1), w, h, dim, 0);
++            leftX -= carousel->gap;
++        }
++        if (right) {
++            drawCarouselCover(menu, carousel, elem, right, rightX, cy - (h >> 1), w, h, dim, 0);
++            rightX += w + carousel->gap;
++        }
++    }
++
++    // caratula seleccionada, al centro y encima
++    drawCarouselCover(menu, carousel, elem, item, cx - (bigW >> 1), cy - (bigH >> 1), bigW, bigH, gDefaultCol, 1);
++}
++
++static void endItemsCarousel(struct theme_element *elem)
++{
++    items_carousel_t *carousel = (items_carousel_t *)elem->extended;
++    if (carousel) {
++        mutable_image_t *img = carousel->image;
++        if (img) {
++            if (img->cache && !img->cacheLinked)
++                cacheDestroyCache(img->cache);
++            if (img->defaultTexture && !img->defaultTextureLinked)
++                freeImageTexture(img->defaultTexture);
++            if (img->overlayTexture && !img->overlayTextureLinked)
++                freeImageTexture(img->overlayTexture);
++            free(img);
++        }
++        free(carousel);
++    }
++    free(elem);
++}
++
++static void initItemsCarousel(const char *themePath, config_set_t *themeConfig, theme_t *theme, theme_element_t *elem, const char *name)
++{
++    char elemProp[64];
++    items_carousel_t *carousel = (items_carousel_t *)malloc(sizeof(items_carousel_t));
++
++    carousel->sideItems = 2;
++    snprintf(elemProp, sizeof(elemProp), "%s_items", name);
++    configGetInt(themeConfig, elemProp, &carousel->sideItems);
++    if (carousel->sideItems < 0)
++        carousel->sideItems = 0;
++    if (carousel->sideItems > 4)
++        carousel->sideItems = 4;
++
++    carousel->sideWidth = (elem->width * 7) / 10;
++    snprintf(elemProp, sizeof(elemProp), "%s_side_width", name);
++    configGetInt(themeConfig, elemProp, &carousel->sideWidth);
++
++    carousel->sideHeight = (elem->height * 7) / 10;
++    snprintf(elemProp, sizeof(elemProp), "%s_side_height", name);
++    configGetInt(themeConfig, elemProp, &carousel->sideHeight);
++
++    carousel->gap = 8;
++    snprintf(elemProp, sizeof(elemProp), "%s_gap", name);
++    configGetInt(themeConfig, elemProp, &carousel->gap);
++
++    carousel->frame = 3;
++    snprintf(elemProp, sizeof(elemProp), "%s_frame", name);
++    configGetInt(themeConfig, elemProp, &carousel->frame);
++
++    // la cache debe alcanzar para todas las caratulas visibles
++    carousel->image = initMutableImage(themePath, themeConfig, theme, name, ELEM_TYPE_GAME_IMAGE, "COV", 2 * carousel->sideItems + 4, NULL, NULL);
++
++    elem->extended = carousel;
++    elem->endElem = &endItemsCarousel;
++    if (carousel->image && carousel->image->cache)
++        elem->drawElem = &drawItemsCarousel;
++    else
++        LOG("THEMES ItemsCarousel %s: NO cache, elem disabled !!\n", name);
++}
++
+ // AttributeImage ///////////////////////////////////////////////////////////////////////////////////////////////////////////
+ 
+ static void drawAttributeImage(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
+@@ -764,6 +895,8 @@ static void drawItemsList(struct menu_list *menu, struct submenu_list *item, con
+ {
+     if (item) {
+         items_list_t *itemsList = (items_list_t *)elem->extended;
++        if (itemsList->hidden)
++            return;
+ 
+         int posX = elem->posX, posY = elem->posY;
+         if (elem->aligned) {
+@@ -813,6 +946,10 @@ static void initItemsList(const char *themePath, config_set_t *themeConfig, them
+     itemsList->displayedItems = elem->height / MENU_ITEM_HEIGHT;
+     LOG("THEMES ItemsList %s: displaying %d elems, item height: %d\n", name, itemsList->displayedItems, elem->height);
+ 
++    itemsList->hidden = 0;
++    snprintf(elemProp, sizeof(elemProp), "%s_hidden", name);
++    configGetInt(themeConfig, elemProp, &itemsList->hidden);
++
+     itemsList->decorator = NULL;
+     snprintf(elemProp, sizeof(elemProp), "%s_decorator", name);
+     configGetStr(themeConfig, elemProp, &decorator);
+@@ -969,6 +1106,9 @@ static int addGUIElem(const char *themePath, config_set_t *themeConfig, theme_t
+             } else if (!strcmp(elementsType[ELEM_TYPE_ITEM_COVER], type)) {
+                 elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_GAME_IMAGE, 0, 0, ALIGN_CENTER, DIM_UNDEF, DIM_UNDEF, SCALING_RATIO, gDefaultCol, theme->fonts[0]);
+                 initGameImage(themePath, themeConfig, theme, elem, name, "COV", 10, NULL, NULL);
++            } else if (!strcmp(elementsType[ELEM_TYPE_ITEMS_CAROUSEL], type)) {
++                elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_ITEMS_CAROUSEL, screenWidth >> 1, screenHeight >> 1, ALIGN_CENTER, 150, 210, SCALING_RATIO, theme->textColor, theme->fonts[0]);
++                initItemsCarousel(themePath, themeConfig, theme, elem, name);
+             } else if (!strcmp(elementsType[ELEM_TYPE_ITEM_TEXT], type)) {
+                 elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_ITEM_TEXT, 0, 0, ALIGN_CENTER, DIM_UNDEF, DIM_UNDEF, SCALING_RATIO, theme->textColor, theme->fonts[0]);
+                 elem->drawElem = &drawItemText;
