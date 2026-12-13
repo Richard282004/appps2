@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["ghcr.io/ps2homebrew/ps2homebrew:main", "ps2dev/ps2dev:latest"]
+        image: ["ps2dev/ps2dev:v1.3.0", "ps2dev/ps2dev:experimental"]
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     steps:
