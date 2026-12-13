@@ -31,6 +31,9 @@ jobs:
           git clone https://github.com/ps2homebrew/Open-PS2-Loader opl-src
           cd opl-src
           git checkout c34a072b2237ae71df6fbf7d8862c3e79459ad30
+          # el compilador actual es más estricto que el de 2022: bajar a advertencia lo que antes era advertencia
+          printf '\nEE_CFLAGS += -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=int-conversion\nIOP_CFLAGS += -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=int-conversion\n' >> Makefile
+          git -c user.name=ci -c user.email=ci@ci commit -qam "flags de compilador nuevo"
           python3 -c 'import yaml' || pip3 install pyyaml || pip3 install --break-system-packages pyyaml || true
 
       - name: Compilar OPL 1871 sin cambios
