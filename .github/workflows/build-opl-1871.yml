@@ -21,7 +21,9 @@ jobs:
         run: apk add build-base git zip gawk python3 py3-pip bash
 
       - name: Bajar este repo (parche y tema)
-        uses: actions/checkout@v3
+        run: |
+          git clone -q -b opl-carrusel "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" repo
+          cp -r repo/carrusel-1871.patch repo/opl-tema .
 
       - name: Bajar OPL v1.2.0-Beta-1871 (el de FunTuna)
         run: |
