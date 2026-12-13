@@ -1,6 +1,6 @@
 {
-  "version": "1.12.0",
-  "file": "app-1.12.0.asar",
-  "sha256": "83be733adbf63d321b46b2dccd3dc70775e69430e712641fd99c5e5922fe1a0a",
-  "notes": "Pack regalo PS1 desde una carpeta"
+  "version": "1.13.0",
+  "file": "app-1.13.0.asar",
+  "sha256": "5d39f310f6c1c9fbccd74db4622b8ec82b737a17018a03427e913ee35838d078",
+  "notes": "Carátulas en tamaño OPL (140x200) para no llenar la RAM de la PS2"
 }

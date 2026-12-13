@@ -228,6 +228,7 @@ ipcMain.handle('usb:info', async (_e, oplRoot) => {
       games.push({ file: f, dir: 'POPS', id, size, cover, platform: 'ps1' });
     }
   } catch {}
+  shrinkUsbCovers(oplRoot);
   const fsType = await getFileSystem(oplRoot);
   const missing = OPL_DIRS.filter((d) => !fs.existsSync(path.join(oplRoot, d)));
   return { games, fsType, missing, ...(await freeSpace(oplRoot)) };
@@ -242,6 +243,14 @@ ipcMain.handle('usb:prepare', async (_e, oplRoot) => {
 
 ipcMain.handle('transfer:cancel', () => { cancelRequested = true; return true; });
 
+// Carátula en el tamaño que usa OPL (140x200, JPG): las grandes (512x736) se comen la RAM de la PS2
+const OPL_COVER_W = 140, OPL_COVER_H = 200;
+function oplCoverJpeg(src) {
+  const img = Buffer.isBuffer(src) ? nativeImage.createFromBuffer(src) : nativeImage.createFromPath(src);
+  if (img.isEmpty()) return Buffer.isBuffer(src) ? src : fs.readFileSync(src);
+  return img.resize({ width: OPL_COVER_W, height: OPL_COVER_H, quality: 'best' }).toJPEG(90);
+}
+
 async function downloadCover(id, oplRoot) {
   const artDir = path.join(oplRoot, 'ART');
   const dest = path.join(artDir, `${id}_COV.jpg`);
@@ -249,7 +258,7 @@ async function downloadCover(id, oplRoot) {
   if (fs.existsSync(custom)) {
     // la carátula que puso el usuario manda, aunque ya haya otra en el pendrive
     await fsp.mkdir(artDir, { recursive: true });
-    await fsp.copyFile(custom, dest);
+    await fsp.writeFile(dest, oplCoverJpeg(custom));
     return 'ok';
   }
   if (fs.existsSync(dest)) return 'exists';
@@ -257,7 +266,7 @@ async function downloadCover(id, oplRoot) {
   const res = await net.fetch(COVER_URL(id));
   if (!res.ok) return 'notfound';
   const buf = Buffer.from(await res.arrayBuffer());
-  await fsp.writeFile(dest, buf);
+  await fsp.writeFile(dest, oplCoverJpeg(buf));
   return 'ok';
 }
 
@@ -897,7 +906,7 @@ function pushCoverToUsb(id) {
     });
     if (!onUsb) return false;
     fs.mkdirSync(path.join(root, 'ART'), { recursive: true });
-    fs.copyFileSync(customCoverPath(id), path.join(root, 'ART', `${id}_COV.jpg`));
+    fs.writeFileSync(path.join(root, 'ART', `${id}_COV.jpg`), oplCoverJpeg(customCoverPath(id)));
     return true;
   } catch (err) { log('ERROR', 'pushCoverToUsb', err); return false; }
 }
@@ -1015,9 +1024,9 @@ async function ps1Cover(id, base, root, kit) {
   if (!src) return 'notfound';
   const art = path.join(root, 'ART');
   await fsp.mkdir(art, { recursive: true });
-  const ext = path.extname(src).toLowerCase() === '.png' ? 'png' : 'jpg';
-  await fsp.copyFile(src, path.join(art, `XX.${base}.ELF_COV.${ext}`));
-  await fsp.copyFile(src, path.join(art, `${id}_COV.${ext}`));
+  const jpg = oplCoverJpeg(src);
+  await fsp.writeFile(path.join(art, `XX.${base}.ELF_COV.jpg`), jpg);
+  await fsp.writeFile(path.join(art, `${id}_COV.jpg`), jpg);
   return 'ok';
 }
 
@@ -1067,4 +1076,29 @@ function findKitCached() {
   const dir = readSettings().popsKit;
   if (kitCache.dir !== dir || Date.now() - kitCache.at > 60000) kitCache = { dir, at: Date.now(), kit: findKit(dir) };
   return kitCache.kit;
+}
+
+// carátulas grandes que ya estaban en el pendrive: se achican una vez a 140x200
+let shrinking = false;
+async function shrinkUsbCovers(root) {
+  if (shrinking) return;
+  shrinking = true;
+  try {
+    const art = path.join(root, 'ART');
+    const files = (await fsp.readdir(art)).filter((f) => /_COV\.(jpg|jpeg|png)$/i.test(f));
+    let n = 0;
+    for (const f of files) {
+      const full = path.join(art, f);
+      const img = nativeImage.createFromPath(full);
+      if (img.isEmpty()) continue;
+      const { width, height } = img.getSize();
+      if (width <= 200 && height <= 280) continue;
+      const jpg = img.resize({ width: OPL_COVER_W, height: OPL_COVER_H, quality: 'best' }).toJPEG(90);
+      const dest = full.replace(/\.(png|jpeg)$/i, '.jpg');
+      await fsp.writeFile(dest, jpg);
+      if (dest !== full) await fsp.unlink(full);
+      n++;
+    }
+    if (n) log('INFO', `${n} carátulas del pendrive achicadas a ${OPL_COVER_W}x${OPL_COVER_H}`);
+  } catch {} finally { shrinking = false; }
 }

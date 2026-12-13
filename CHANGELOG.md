@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.13.0
+- Carátulas en el tamaño de OPL (140x200 JPG) al pasarlas al pendrive: las de 512x736 usaban ~1 MB de RAM cada una en la PS2.
+- Las carátulas grandes que ya estaban en el pendrive se achican solas al conectarlo.
+
 ## 1.12.0
 - Pack regalo PS1 desde una carpeta: eliges la carpeta y todos los juegos que tenga aparecen solos en el pack (y en la biblioteca con 🎁).
 
