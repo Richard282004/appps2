@@ -1,0 +1,61 @@
+name: Compilar OPL 1871 (FunTuna) con carrusel
+
+on:
+  push:
+    branches: [opl-carrusel]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ps2dev/ps2dev:v1.2.0", "ps2dev/ps2dev:v1.1", "ps2dev/ps2dev:v1.0"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - name: Dependencias
+        run: apk add build-base git zip gawk python3 py3-pip bash
+
+      - name: Bajar este repo (parche y tema)
+        uses: actions/checkout@v3
+
+      - name: Bajar OPL v1.2.0-Beta-1871 (el de FunTuna)
+        run: |
+          git config --global --add safe.directory '*'
+          git clone https://github.com/ps2homebrew/Open-PS2-Loader opl-src
+          cd opl-src
+          git checkout c34a072b2237ae71df6fbf7d8862c3e79459ad30
+          pip3 install -r requirements.txt || pip3 install --break-system-packages -r requirements.txt || true
+
+      - name: Compilar OPL 1871 sin cambios
+        run: |
+          cd opl-src
+          make clean release
+          mkdir -p ../oficial && mv OPNPS2LD-*.ELF ../oficial/OPL_1871_OFICIAL.ELF
+
+      - name: Aplicar carrusel y compilar
+        run: |
+          cd opl-src
+          git apply --verbose ../carrusel-1871.patch
+          make clean release
+          ls -la *.ELF
+
+      - name: Guardar el resultado en una rama
+        run: |
+          TAG=$(echo "${{ matrix.image }}" | sed 's/.*://')
+          mkdir -p paquete/THM
+          cp opl-src/OPNPS2LD-*.ELF paquete/OPNPS2LD.ELF
+          cp oficial/OPL_1871_OFICIAL.ELF paquete/
+          cp -r opl-tema/thm_DisenoNuevo paquete/THM/
+          echo "${{ matrix.image }}" > paquete/IMAGEN.txt
+          cd paquete
+          git init -q -b build
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "OPL 1871 + carrusel compilado con ${{ matrix.image }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" HEAD:opl-carrusel-1871-$TAG
