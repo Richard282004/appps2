@@ -13,12 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["ps2dev/ps2dev:v1.2.0", "ps2dev/ps2dev:v1.1", "ps2dev/ps2dev:v1.0"]
+        image: ["ghcr.io/ps2homebrew/ps2homebrew:main", "ps2dev/ps2dev:latest"]
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     steps:
       - name: Dependencias
-        run: apk add build-base git zip gawk python3 py3-pip bash
+        run: (apk add build-base git zip gawk python3 py3-pip py3-yaml bash || true) && (command -v apt-get && apt-get update && apt-get install -y python3-yaml || true)
 
       - name: Bajar este repo (parche y tema)
         run: |
@@ -31,7 +31,7 @@ jobs:
           git clone https://github.com/ps2homebrew/Open-PS2-Loader opl-src
           cd opl-src
           git checkout c34a072b2237ae71df6fbf7d8862c3e79459ad30
-          pip3 install -r requirements.txt || pip3 install --break-system-packages -r requirements.txt || true
+          python3 -c 'import yaml' || pip3 install pyyaml || pip3 install --break-system-packages pyyaml || true
 
       - name: Compilar OPL 1871 sin cambios
         run: |
@@ -48,7 +48,7 @@ jobs:
 
       - name: Guardar el resultado en una rama
         run: |
-          TAG=$(echo "${{ matrix.image }}" | sed 's/.*://')
+          TAG=$(echo "${{ matrix.image }}" | sed 's#.*/##; s#:#-#')
           mkdir -p paquete/THM
           cp opl-src/OPNPS2LD-*.ELF paquete/OPNPS2LD.ELF
           cp oficial/OPL_1871_OFICIAL.ELF paquete/
