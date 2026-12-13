@@ -23,6 +23,12 @@ jobs:
           cd opl-src
           git checkout b3a2199795fe89ba7e2dd7b843354472dff2c3eb
 
+      - name: Compilar OPL oficial sin cambios (para comparar)
+        run: |
+          cd opl-src
+          make --trace clean release
+          mkdir -p ../oficial && cp OPNPS2LD-*.ELF ../oficial/OPL_OFICIAL.ELF
+
       - name: Aplicar parche del carrusel
         run: |
           cd opl-src
@@ -39,6 +45,7 @@ jobs:
           mkdir -p paquete/THM
           cp opl-src/OPNPS2LD-*.ELF paquete/OPNPS2LD.ELF
           cp -r opl-tema/thm_DisenoNuevo paquete/THM/
+          cp oficial/OPL_OFICIAL.ELF paquete/
           ls -R paquete
 
       - name: Subir ELF y tema
