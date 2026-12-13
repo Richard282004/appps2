@@ -27,7 +27,7 @@ jobs:
         run: |
           cd opl-src
           make --trace clean release
-          mkdir -p ../oficial && cp OPNPS2LD-*.ELF ../oficial/OPL_OFICIAL.ELF
+          mkdir -p ../oficial && mv OPNPS2LD-*.ELF ../oficial/OPL_OFICIAL.ELF
 
       - name: Aplicar parche del carrusel
         run: |
