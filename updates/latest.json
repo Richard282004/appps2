@@ -1,6 +1,6 @@
 {
-  "version": "1.15.0",
-  "file": "app-1.15.0.asar",
-  "sha256": "66784fecfb6729075fb3ec144ab370ff1d93667d2de60a74ab602c0ffaf906fc",
-  "notes": "Botón para ver solo los juegos marcados"
+  "version": "1.16.0",
+  "file": "app-1.16.0.asar",
+  "sha256": "094d03256bc6c42616ed9f334d15cd556a5c0589ccf2f83d669d2a080cab15de",
+  "notes": "Resumen para el cliente disponible mientras se copian los juegos"
 }

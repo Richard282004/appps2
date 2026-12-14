@@ -765,13 +765,25 @@ $('transferBtn').onclick = async () => {
   const items = library.filter((i) => selected.has(i.path));
   $('overlay').classList.remove('hidden');
   $('pTitle').textContent = 'Copiando…';
-  $('pResults').innerHTML = '';
+  // la lista ya es la oficial: se puede copiar el resumen y mostrárselo al cliente mientras se copia
+  const orderOf = (list) => ({
+    id: `p${Date.now()}`, date: new Date().toISOString(), usb: settings.oplRoot,
+    games: list.map((g) => ({ name: Catalog.displayName(g.name), id: g.id, size: g.size, platform: g.platform })), bytes: list.reduce((a, g) => a + g.size, 0),
+  });
+  lastOrder = orderOf(items);
+  $('pResults').innerHTML = `<div class="pending">Van al pendrive (${items.length}):</div>` +
+    items.map((g, i) => `<div class="pending">${i + 1}. ${esc(Catalog.displayName(g.name))}</div>`).join('');
+  $('orderBox').classList.remove('hidden');
+  $('ordHint').classList.remove('hidden');
+  $('ordClient').value = ''; $('ordPrice').value = '';
+  $('ordSave').disabled = true; $('ordSave').textContent = 'Guardar pedido (al terminar)';
   $('cancelBtn').classList.remove('hidden');
   $('closeBtn').classList.add('hidden');
   const r = await window.api.startTransfer(items, settings.oplRoot, { downloadCovers: $('optCovers').checked });
   $('cancelBtn').classList.add('hidden');
   $('closeBtn').classList.remove('hidden');
-  if (r.error) { $('pTitle').textContent = 'No se pudo copiar'; $('pResults').innerHTML = `<div class="bad">${esc(r.error)}</div>`; return; }
+  $('ordHint').classList.add('hidden');
+  if (r.error) { $('orderBox').classList.add('hidden'); $('pTitle').textContent = 'No se pudo copiar'; $('pResults').innerHTML = `<div class="bad">${esc(r.error)}</div>`; return; }
   const ok = r.results.filter((x) => x.status === 'ok').length;
   $('pTitle').textContent = `Listo: ${ok} de ${r.results.length} juegos copiados`;
   toast(`${ok} de ${r.results.length} juegos copiados al pendrive`, ok === r.results.length ? 'ok' : 'err');
@@ -780,13 +792,10 @@ $('transferBtn').onclick = async () => {
     : `<div class="bad">✕ ${esc(x.name)}: ${esc(x.status)}</div>`).join('');
   r.results.forEach((x, i) => x.status === 'ok' && selected.delete(items[i].path));
   const done = items.filter((_, i) => r.results[i] && r.results[i].status === 'ok');
-  lastOrder = done.length ? {
-    id: `p${Date.now()}`, date: new Date().toISOString(), usb: settings.oplRoot,
-    games: done.map((g) => ({ name: Catalog.displayName(g.name), id: g.id, size: g.size, platform: g.platform })), bytes: done.reduce((a, g) => a + g.size, 0),
-  } : null;
+  // al terminar, el pedido queda con lo que de verdad se copió (cliente y precio se mantienen)
+  lastOrder = done.length ? orderOf(done) : null;
   $('orderBox').classList.toggle('hidden', !lastOrder);
   loadStats();
-  $('ordClient').value = ''; $('ordPrice').value = '';
   $('ordSave').disabled = false; $('ordSave').textContent = 'Guardar pedido';
 };
 

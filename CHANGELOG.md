@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.16.0
+- Mientras se copian los juegos ya se puede copiar el resumen para WhatsApp con la lista que va al pendrive, para que el cliente la confirme antes de que termine. Al terminar el resumen se ajusta a lo que de verdad se copió.
+
 ## 1.15.0
 - Botón "✓ Marcados (N)" para ver solo los juegos marcados (otro clic vuelve a la lista completa). También en el filtro: "Solo marcados".
 
