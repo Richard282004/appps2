@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.18.0
+- La app se adapta al tamaño de la ventana: la barra de arriba y las herramientas se acomodan, en ventanas medianas se oculta la columna del ID y en ventanas chicas el panel del pendrive pasa abajo de la lista. Las ventanas de Catálogo, Lista del cliente, Ranking y Cola también se ajustan.
+- La ventana se puede achicar hasta 640x480.
+
 ## 1.17.0
 - Espacio y tamaños como los muestra Windows (1 GB = 1024³ bytes): un pendrive de 64 GB aparece con ~57,6 GB, igual que en el Explorador.
 - Marcar juegos que no funcionan bien (clic derecho): etiqueta ⚠, aviso si los marcas para pasar, salen en el filtro "Con problemas" y no aparecen en el catálogo.

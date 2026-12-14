@@ -42,8 +42,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1200,
     height: 800,
-    minWidth: 900,
-    minHeight: 600,
+    minWidth: 640,
+    minHeight: 480,
     backgroundColor: '#111317',
     autoHideMenuBar: true,
     title: 'OPL Transfer',

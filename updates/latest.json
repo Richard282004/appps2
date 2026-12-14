@@ -1,6 +1,6 @@
 {
-  "version": "1.17.0",
-  "file": "app-1.17.0.asar",
-  "sha256": "e20a2f4bfba2a7c08292e6dbd2b0100daff3b4596af914b3086293fb071ae1dc",
-  "notes": "Espacio como Windows, marcar juegos que fallan y cola de pendrives"
+  "version": "1.18.0",
+  "file": "app-1.18.0.asar",
+  "sha256": "594837e8a9c0508636c905b149ab92cedab8b43a32e88928f70a6d52c4d81f3a",
+  "notes": "La app se adapta al tamaño de la ventana"
 }
