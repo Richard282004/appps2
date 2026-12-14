@@ -223,3 +223,7 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .pk { display: grid; grid-template-columns: 34px 1fr 90px 28px; gap: 10px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 #onlySelBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .results .pending { color: var(--muted); }
+.qrow { display: grid; grid-template-columns: 1fr 120px 190px 110px 28px; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.qrow input, .qrow select { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; color: var(--text); padding: 6px 8px; font: inherit; width: 100%; box-sizing: border-box; }
+.qrow small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.warnbad { background: rgba(229,120,58,.16); color: #f0a060; }

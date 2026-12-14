@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.17.0
+- Espacio y tamaños como los muestra Windows (1 GB = 1024³ bytes): un pendrive de 64 GB aparece con ~57,6 GB, igual que en el Explorador.
+- Marcar juegos que no funcionan bien (clic derecho): etiqueta ⚠, aviso si los marcas para pasar, salen en el filtro "Con problemas" y no aparecen en el catálogo.
+- Cola de pendrives: agregar pedidos a la cola, ponerles cliente y pendrive de destino, y copiarlos uno tras otro con varios pendrives conectados. Cada pedido terminado queda guardado en Pedidos.
+
 ## 1.16.0
 - Mientras se copian los juegos ya se puede copiar el resumen para WhatsApp con la lista que va al pendrive, para que el cliente la confirme antes de que termine. Al terminar el resumen se ajusta a lo que de verdad se copió.
 

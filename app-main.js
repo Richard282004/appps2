@@ -36,7 +36,7 @@ function writeJson(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2));
 }
 
-const defaultSettings = { libraryDir: 'D:\\Juegos Ps2', oplRoot: 'F:\\', oplManagerExe: '', downloadCovers: true, autoUpdate: true, popsKit: '', ps1Pack: [], ps1PackDir: '' };
+const defaultSettings = { libraryDir: 'D:\\Juegos Ps2', oplRoot: 'F:\\', oplManagerExe: '', downloadCovers: true, autoUpdate: true, popsKit: '', ps1Pack: [], ps1PackDir: '', badGames: [], queue: [] };
 
 function createWindow() {
   win = new BrowserWindow({
@@ -965,6 +965,10 @@ ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
       shell.openExternal(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${game.name} ps2 cover`)}`);
       done({ info: 'Copia la imagen (click derecho → Copiar imagen) y vuelve a "Pegar carátula copiada".' });
     }) },
+    { type: 'separator' },
+    game.bad
+      ? { label: '✓ Quitar marca "no funciona bien"', click: click(() => done({ bad: 'remove' })) }
+      : { label: '⚠ Marcar que no funciona bien', click: click(() => done({ bad: 'add' })) },
     ...(game.platform === 'ps1' ? [
       { type: 'separator' },
       game.inPack

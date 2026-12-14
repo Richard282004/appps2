@@ -1,6 +1,6 @@
 {
-  "version": "1.16.0",
-  "file": "app-1.16.0.asar",
-  "sha256": "094d03256bc6c42616ed9f334d15cd556a5c0589ccf2f83d669d2a080cab15de",
-  "notes": "Resumen para el cliente disponible mientras se copian los juegos"
+  "version": "1.17.0",
+  "file": "app-1.17.0.asar",
+  "sha256": "e20a2f4bfba2a7c08292e6dbd2b0100daff3b4596af914b3086293fb071ae1dc",
+  "notes": "Espacio como Windows, marcar juegos que fallan y cola de pendrives"
 }

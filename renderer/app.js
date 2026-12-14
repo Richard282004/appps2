@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const gb = (b) => (b == null ? '—' : b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${Math.round(b / 1e6)} MB`);
+// tamaños como los muestra Windows (1 GB = 1024³ bytes), así coincide con el Explorador
+const gb = (b) => (b == null ? '—' : b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : `${Math.round(b / 1024 ** 2)} MB`);
 
 let settings = {};
 let view = 'list';
@@ -15,6 +16,7 @@ const selected = new Set();
 
 function usbIds() { return new Set(usb.games.map((g) => g.id).filter(Boolean)); }
 
+const badSet = () => new Set(settings.badGames || []);
 let dupIds = new Map();   // "id|tamaño" → cuántos (copias reales del mismo juego)
 let sharedIds = new Map(); // id → cuántos juegos distintos lo usan (mods, ports, emuladores)
 // misma clave que usa la app para la carátula de un archivo puntual
@@ -42,6 +44,7 @@ async function loadStats() {
 function status(item) {
   if (!item.supported) return { cls: 'bad', text: item.problem || `Convertir a ISO (${item.ext})`, pick: false };
   if (!item.id) return { cls: 'bad', text: 'Sin ID', pick: false };
+  if (badSet().has(item.path)) return { cls: 'warnbad', text: '⚠ No funciona bien', pick: true };
   if (onUsb(item)) return { cls: 'ok', text: 'En el pendrive', pick: true };
   if ((dupIds.get(`${item.id}|${item.size}`) || 0) > 1) return { cls: 'dup', text: 'Repetido en el PC', pick: true };
   const h = hot.get(item.id);
@@ -58,7 +61,7 @@ function visibleItems() {
     if (f === 'sel') return selected.has(it.path);
     if (f === 'new') return st.pick && st.cls !== 'ok';
     if (f === 'usb') return st.cls === 'ok';
-    if (f === 'bad') return st.cls === 'bad';
+    if (f === 'bad') return st.cls === 'bad' || st.cls === 'warnbad';
     if (f === 'hot') return (hot.get(it.id)?.score || 0) > 0;
     if (f === 'ps1') return it.platform === 'ps1';
     if (f === 'ps2') return it.platform !== 'ps1';
@@ -142,11 +145,14 @@ function renderUsb() {
 
   const big = fat ? selItems.filter((i) => i.size > 4294967295).length : 0;
   const ps1Sel = selItems.filter((i) => i.platform === 'ps1').length;
+  const badSel = selItems.filter((i) => badSet().has(i.path));
+  if (badSel.length) setMsg(`⚠ Marcaste ${badSel.length} que no funciona${badSel.length > 1 ? 'n' : ''} bien: ${badSel.slice(0, 3).map((i) => Catalog.displayName(i.name)).join(', ')}${badSel.length > 3 ? '…' : ''}`, true);
   if (ps1Sel && !kitOk) setMsg(`Marcaste ${ps1Sel} de PS1: configura el kit de POPStarter en ⚙ para poder pasarlos.`, true);
   else if (ps1Sel && /exFAT/i.test(usb.fsType || '')) setMsg(`PS1 en exFAT: la memory card de la consola necesita los .IRX del kit.`);
   const n = selItems.length;
   $('transferBtn').textContent = `Pasar ${n} juego${n === 1 ? '' : 's'}${selBytes ? ` (${gb(selBytes)})` : ''}`;
   $('transferBtn').disabled = !n || !!usb.error || (usb.free != null && selBytes > usb.free);
+  $('queueAddBtn').disabled = !n;
   if (big) setMsg(`${big} juego(s) pesan más de 4 GB y el pendrive está en FAT32: se van a saltar. Formatea en exFAT para pasarlos.`, true);
 
   $('usbCount').textContent = usb.games.length ? `(${usb.games.length})` : '';
@@ -250,7 +256,7 @@ $('filter').addEventListener('change', renderLibrary);
 $('sort').addEventListener('change', renderLibrary);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('search').focus(); $('search').select(); }
-  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); $('packModal').classList.add('hidden'); const z = document.querySelector('.zoom'); if (z) z.remove(); else $('catModal').classList.add('hidden'); }
+  if (e.key === 'Escape') { if (document.activeElement === $('search')) { $('search').value = ''; renderLibrary(); } $('drivesModal').classList.add('hidden'); $('settingsModal').classList.add('hidden'); if (!$('fmtCancel').disabled) $('formatModal').classList.add('hidden'); if (document.activeElement !== $('impText')) $('importModal').classList.add('hidden'); $('ordersModal').classList.add('hidden'); $('queueModal').classList.add('hidden'); $('rankModal').classList.add('hidden'); $('packModal').classList.add('hidden'); const z = document.querySelector('.zoom'); if (z) z.remove(); else $('catModal').classList.add('hidden'); }
 });
 $('selAll').onclick = () => { visibleItems().forEach((i) => status(i).pick && status(i).cls !== 'ok' && selected.add(i.path)); renderLibrary(); renderUsb(); };
 $('selNone').onclick = () => { selected.clear(); renderLibrary(); renderUsb(); };
@@ -592,7 +598,7 @@ function catGames(which, sort) {
     const byId = new Map(library.filter((x) => x.id).map((x) => [x.id, x]));
     src = [...ids].map((id) => byId.get(id) || { id, name: (usb.games.find((g) => g.id === id) || {}).file || id });
   } else {
-    src = library.filter((x) => x.supported && x.id && (which !== 'sel' || selected.has(x.path)) && ($('catPs1').checked || x.platform !== 'ps1'));
+    src = library.filter((x) => x.supported && x.id && (which !== 'sel' || selected.has(x.path)) && ($('catPs1').checked || x.platform !== 'ps1') && !badSet().has(x.path));
   }
   const seen = new Set();
   const games = [];
@@ -690,7 +696,7 @@ function gameFromEl(el) {
   if (!row) return null;
   if (row.classList.contains('usbItem')) return row.dataset.id ? { id: row.dataset.id, name: row.dataset.name } : null;
   const it = library.find((x) => x.path === row.dataset.path);
-  return it && it.id ? { id: it.id, name: it.name, platform: it.platform, path: it.path, coverKey: coverKeyOf(it), inPack: packSet().has(it.path) } : null;
+  return it && it.id ? { id: it.id, name: it.name, platform: it.platform, path: it.path, coverKey: coverKeyOf(it), inPack: packSet().has(it.path), bad: badSet().has(it.path) } : null;
 }
 for (const box of ['libList', 'usbList']) {
   $(box).addEventListener('contextmenu', async (e) => {
@@ -698,6 +704,14 @@ for (const box of ['libList', 'usbList']) {
     if (!g) return;
     e.preventDefault();
     const r = await window.api.gameMenu(g);
+    if (r && r.bad) {
+      const set = badSet();
+      r.bad === 'add' ? set.add(g.path) : set.delete(g.path);
+      settings.badGames = [...set]; await save();
+      renderLibrary(); renderUsb();
+      toast(r.bad === 'add' ? `⚠ ${g.name} marcado como que no funciona bien` : `${g.name} ya no está marcado como problemático`, r.bad === 'add' ? '' : 'ok');
+      return;
+    }
     if (r && r.pack) {
       const set = packSet();
       r.pack === 'add' ? set.add(g.path) : set.delete(g.path);
@@ -721,6 +735,114 @@ for (const box of ['libList', 'usbList']) {
     afterCoverChange({ ...(await window.api.coverSetFromFile(key, window.api.pathForFile(f))), only: key !== g.id }, g.name);
   });
 }
+
+// ---------- cola de pendrives ----------
+let qDrives = [];
+let queueRunning = false;
+const queue = () => settings.queue || (settings.queue = []);
+function queueButton() {
+  const n = queue().filter((j) => j.status === 'pendiente').length;
+  $('queueBtn').textContent = `📋 Cola (${n})`;
+}
+function makeOrder(list, client) {
+  return {
+    id: `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`, date: new Date().toISOString(), client: client || 'Sin nombre',
+    games: list.map((g) => ({ name: Catalog.displayName(g.name), id: g.id, size: g.size, platform: g.platform })), bytes: list.reduce((a, g) => a + g.size, 0),
+  };
+}
+$('queueAddBtn').onclick = async () => {
+  const items = library.filter((i) => selected.has(i.path));
+  if (!items.length) return;
+  const n = queue().length + 1;
+  queue().push({ id: `q${Date.now()}`, client: `Pedido ${n}`, paths: items.map((i) => i.path), bytes: items.reduce((a, i) => a + i.size, 0), count: items.length, target: '', status: 'pendiente' });
+  await save();
+  selected.clear(); renderLibrary(); renderUsb(); queueButton();
+  toast(`➕ ${items.length} juegos agregados a la cola como "Pedido ${n}". Ponle el nombre del cliente en 📋 Cola.`, 'ok');
+};
+async function queueOpen() {
+  $('queueModal').classList.remove('hidden');
+  queueRender();
+  qDrives = await window.api.listDrives();
+  queueRender();
+}
+function queueRender() {
+  const jobs = queue();
+  const opts = (sel) => `<option value="">— elegir pendrive —</option>` + qDrives.map((d) =>
+    `<option value="${esc(d.root)}" ${d.root === sel ? 'selected' : ''}>${esc(d.root)} ${esc(d.label)} · ${gb(d.free)} libres</option>`).join('') +
+    (sel && !qDrives.some((d) => d.root === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)} (no conectado)</option>` : '');
+  const tag = (st) => st === 'listo' ? 'sure' : st === 'pendiente' ? 'cd' : st === 'copiando' ? 'have' : 'none';
+  $('queueList').innerHTML = jobs.length ? jobs.map((j, i) => `
+    <div class="qrow" data-i="${i}">
+      <div><input class="qclient" value="${esc(j.client)}" aria-label="Cliente" ${j.status !== 'pendiente' ? 'disabled' : ''} />
+        <small>${j.paths.map((p) => { const it = library.find((x) => x.path === p); return esc(it ? Catalog.displayName(it.name) : '(ya no está en el PC)'); }).join(', ')}</small></div>
+      <span>${j.count} juegos<br><small>${gb(j.bytes)}</small></span>
+      <select class="qtarget" aria-label="Pendrive" ${j.status !== 'pendiente' ? 'disabled' : ''}>${opts(j.target)}</select>
+      <span class="tag ${tag(j.status)}">${esc(j.status)}</span>
+      <button class="del" data-a="del" title="Quitar de la cola" ${queueRunning ? 'disabled' : ''}>✕</button>
+    </div>`).join('') : '<div class="empty">La cola está vacía. Marca juegos y pincha "➕ Agregar a la cola".</div>';
+  $('queueRun').disabled = queueRunning || !jobs.some((j) => j.status === 'pendiente');
+}
+$('queueBtn').onclick = queueOpen;
+$('queueClose').onclick = () => $('queueModal').classList.add('hidden');
+$('queueDrives').onclick = async () => { qDrives = await window.api.listDrives(); queueRender(); };
+$('queueClear').onclick = async () => { settings.queue = queue().filter((j) => j.status === 'pendiente'); await save(); queueRender(); queueButton(); };
+$('queueList').addEventListener('change', async (e) => {
+  const row = e.target.closest('.qrow');
+  if (!row) return;
+  const j = queue()[Number(row.dataset.i)];
+  if (e.target.classList.contains('qclient')) j.client = e.target.value.trim() || j.client;
+  if (e.target.classList.contains('qtarget')) j.target = e.target.value;
+  await save();
+});
+$('queueList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a=del]');
+  if (!b || queueRunning) return;
+  queue().splice(Number(b.closest('.qrow').dataset.i), 1);
+  await save(); queueRender(); queueButton();
+});
+$('queueRun').onclick = async () => {
+  const jobs = queue().filter((j) => j.status === 'pendiente');
+  const sinDestino = jobs.filter((j) => !j.target);
+  if (sinDestino.length) { toast(`Falta elegir el pendrive de: ${sinDestino.map((j) => j.client).join(', ')}`, 'err'); return; }
+  // espacio por pendrive
+  qDrives = await window.api.listDrives();
+  const need = {};
+  for (const j of jobs) need[j.target] = (need[j.target] || 0) + j.bytes;
+  for (const [root, bytes] of Object.entries(need)) {
+    const d = qDrives.find((x) => x.root === root);
+    if (!d) { toast(`El pendrive ${root} no está conectado`, 'err'); queueRender(); return; }
+    if (d.free != null && bytes > d.free) { toast(`No cabe en ${root}: necesita ${gb(bytes)} y tiene ${gb(d.free)} libres`, 'err'); return; }
+  }
+  queueRunning = true;
+  $('queueModal').classList.add('hidden');
+  $('overlay').classList.remove('hidden');
+  $('orderBox').classList.add('hidden');
+  $('cancelBtn').classList.remove('hidden');
+  $('closeBtn').classList.add('hidden');
+  const summary = [];
+  for (let k = 0; k < jobs.length; k++) {
+    const j = jobs[k];
+    const items = j.paths.map((p) => library.find((x) => x.path === p)).filter(Boolean);
+    j.status = 'copiando'; await save();
+    $('pTitle').textContent = `Pedido ${k + 1} de ${jobs.length} · ${j.client} → ${j.target}`;
+    $('pResults').innerHTML = items.map((g, i) => `<div class="pending">${i + 1}. ${esc(Catalog.displayName(g.name))}</div>`).join('');
+    const r = await window.api.startTransfer(items, j.target, { downloadCovers: $('optCovers').checked });
+    if (r.error) { j.status = 'error'; j.note = r.error; summary.push(`<div class="bad">✕ ${esc(j.client)}: ${esc(r.error)}</div>`); await save(); continue; }
+    const done = items.filter((_, i) => r.results[i] && r.results[i].status === 'ok');
+    const cancelled = r.results.some((x) => x.status === 'cancelado');
+    if (done.length) await window.api.ordersSave({ ...makeOrder(done, j.client), usb: j.target });
+    j.status = cancelled ? 'cancelado' : done.length === items.length ? 'listo' : 'con errores';
+    summary.push(`<div class="${j.status === 'listo' ? 'ok' : 'bad'}">${j.status === 'listo' ? '✓' : '✕'} ${esc(j.client)} → ${esc(j.target)}: ${done.length} de ${items.length} juegos</div>`);
+    await save();
+    if (cancelled) break;
+  }
+  queueRunning = false;
+  $('cancelBtn').classList.add('hidden');
+  $('closeBtn').classList.remove('hidden');
+  $('pTitle').textContent = 'Cola terminada';
+  $('pResults').innerHTML = summary.join('') + '<div class="pending">Cada pedido quedó guardado en 🧾 Pedidos.</div>';
+  queueButton(); loadStats(); refreshUsb();
+};
 
 $('drivesClose').onclick = () => $('drivesModal').classList.add('hidden');
 $('drivesOther').onclick = async () => {
@@ -1033,7 +1155,9 @@ $('oplExeBtn2').onclick = () => $('oplExeBtn').click();
   customCovers = (await window.api.coversCustom().catch(() => null)) || {};
   if (settings.popsKit) kitOk = !!(await window.api.kitStatus(settings.popsKit).catch(() => ({}))).ok;
   await loadAll();
+  for (const j of queue()) if (j.status === 'copiando') j.status = 'pendiente'; // se cerró la app copiando
   packButton();
+  queueButton();
   // si el pendrive guardado no está, buscar uno con OPL automáticamente
   if (usb.error) {
     const drives = await window.api.listDrives();

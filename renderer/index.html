@@ -72,6 +72,10 @@
         <label class="check"><input type="checkbox" id="optCovers" checked /> Descargar carátula de cada juego</label>
         <button class="primary" id="transferBtn" disabled>Pasar 0 juegos</button>
         <div class="row">
+          <button class="ghost" id="queueAddBtn" disabled>➕ Agregar a la cola</button>
+          <button class="ghost" id="queueBtn">📋 Cola (0)</button>
+        </div>
+        <div class="row">
           <button class="ghost" id="coversBtn">Carátulas faltantes</button>
           <button class="ghost" id="oplBtn">Abrir OPL Manager</button>
         </div>
@@ -316,6 +320,22 @@
         <button class="ghost" id="packSuggest">Sugerir los 20 recomendados</button>
         <button class="ghost" id="packClear">Vaciar pack</button>
         <button class="primary small" id="packMark">Marcar el pack para pasar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="queueModal">
+    <div class="modal wide">
+      <div class="mhead">
+        <h2>📋 Cola de pendrives</h2>
+        <button class="del big" id="queueClose" title="Cerrar">✕</button>
+      </div>
+      <p class="hint">Arma varios pedidos y conecta varios pendrives a la vez: asigna a cada pedido su pendrive y la app los copia uno tras otro, sin que estés encima. Cada pedido terminado queda guardado en Pedidos.</p>
+      <div class="impList" id="queueList"></div>
+      <div class="row end">
+        <button class="ghost" id="queueDrives">⟳ Buscar pendrives</button>
+        <button class="ghost" id="queueClear">Quitar terminados</button>
+        <button class="primary small" id="queueRun">▶ Iniciar cola</button>
       </div>
     </div>
   </div>
