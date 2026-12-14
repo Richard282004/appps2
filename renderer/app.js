@@ -15,7 +15,23 @@ const selected = new Set();
 
 function usbIds() { return new Set(usb.games.map((g) => g.id).filter(Boolean)); }
 
-let dupIds = new Map();
+let dupIds = new Map();   // "id|tamaño" → cuántos (copias reales del mismo juego)
+let sharedIds = new Map(); // id → cuántos juegos distintos lo usan (mods, ports, emuladores)
+// misma clave que usa la app para la carátula de un archivo puntual
+function fileKey(p) {
+  let h = 5381;
+  for (const ch of String(p).toLowerCase()) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+  return `f_${h.toString(16)}`;
+}
+const coverKeyOf = (it) => (it.id && (sharedIds.get(it.id) || 0) > 1 ? fileKey(it.path) : it.id);
+const coverFor = (it) => customCovers[fileKey(it.path)] || coverUrl(it.id);
+// ¿este juego ya está en el pendrive? Si varios comparten ID, también tiene que calzar el nombre
+function onUsb(it) {
+  if (!it.id || !usbIds().has(it.id)) return false;
+  if ((sharedIds.get(it.id) || 0) < 2) return true;
+  const mine = GameMatcher.norm(it.name).slice(0, 20);
+  return usb.games.some((g) => g.id === it.id && GameMatcher.norm(g.file.replace(/^S[A-Z]{3}_\d{3}\.\d{2}\./, '').replace(/\.(iso|vcd)$/i, '')).startsWith(mine.slice(0, 12)));
+}
 let hot = new Map(); // id → { score, total, rank }
 let stats = { games: [], missing: [] };
 async function loadStats() {
@@ -26,8 +42,8 @@ async function loadStats() {
 function status(item) {
   if (!item.supported) return { cls: 'bad', text: item.problem || `Convertir a ISO (${item.ext})`, pick: false };
   if (!item.id) return { cls: 'bad', text: 'Sin ID', pick: false };
-  if (usbIds().has(item.id)) return { cls: 'ok', text: 'En el pendrive', pick: true };
-  if ((dupIds.get(item.id) || 0) > 1) return { cls: 'dup', text: 'Repetido en el PC', pick: true };
+  if (onUsb(item)) return { cls: 'ok', text: 'En el pendrive', pick: true };
+  if ((dupIds.get(`${item.id}|${item.size}`) || 0) > 1) return { cls: 'dup', text: 'Repetido en el PC', pick: true };
   const h = hot.get(item.id);
   if (h && h.rank <= 10) return { cls: 'hot', text: `🔥 Top ${h.rank}`, pick: true };
   return { cls: '', text: '', pick: true };
@@ -62,7 +78,7 @@ function renderLibrary() {
   $('libList').innerHTML = items.map((it) => {
     const st = status(it);
     const sel = selected.has(it.path);
-    const url = coverUrl(it.id);
+    const url = coverFor(it);
     if (grid) {
       return `<div class="card-g ${sel ? 'sel' : ''} ${st.pick ? '' : 'disabled'}" data-path="${esc(it.path)}" title="${esc(it.file)}">
         <div class="img">
@@ -171,8 +187,13 @@ async function loadAll() {
       library.sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
     }
     packError = pk && pk.error ? pk.error : null;
-    dupIds = new Map();
-    for (const i of library) if (i.id) dupIds.set(i.id, (dupIds.get(i.id) || 0) + 1);
+    dupIds = new Map(); sharedIds = new Map();
+    for (const i of library) {
+      if (!i.id) continue;
+      const k = `${i.id}|${i.size}`;
+      dupIds.set(k, (dupIds.get(k) || 0) + 1);
+      if (dupIds.get(k) === 1) sharedIds.set(i.id, (sharedIds.get(i.id) || 0) + 1);
+    }
     ps1Ids = new Set(library.filter((i) => i.platform === 'ps1' && i.id).map((i) => i.id));
     psxCovers = ps1Ids.size ? ((await window.api.kitCovers([...ps1Ids]).catch(() => null)) || {}) : {};
     renderLibrary();
@@ -317,9 +338,8 @@ function impBuild(entries) {
     imp.rows.push(r);
   }
   imp.hasMarks = imp.rows.some((r) => r.marked);
-  const onUsb = usbIds();
   const byPath = new Map(library.map((x) => [x.path, x]));
-  for (const r of imp.rows) r.include = !!r.choice && (imp.hasMarks ? r.marked : true) && !onUsb.has(byPath.get(r.choice)?.id);
+  for (const r of imp.rows) r.include = !!r.choice && (imp.hasMarks ? r.marked : true) && !(byPath.get(r.choice) && onUsb(byPath.get(r.choice)));
   $('impOnlyMarked').checked = imp.hasMarks;
   $('impOnlyMarked').parentElement.classList.toggle('hidden', !imp.photo);
   impRender();
@@ -345,7 +365,7 @@ function impRender() {
   $('impList').innerHTML = rows.length ? rows.map(({ r, i }) => {
     const item = r.choice && byPath.get(r.choice);
     const level = !r.choice ? 'none' : r.level === 'none' ? 'check' : r.level;
-    const tag = item && ids.has(item.id) ? '<span class="tag have">Ya en pendrive</span>'
+    const tag = item && onUsb(item) ? '<span class="tag have">Ya en pendrive</span>'
       : `<span class="tag ${level}">${level === 'sure' ? 'Encontrado' : level === 'check' ? 'Revisar' : 'No lo tengo'}</span>`;
     return `<div class="impRow ${r.include ? '' : 'off'}" data-i="${i}">
       <input type="checkbox" class="inc" ${r.include ? 'checked' : ''} ${r.choice ? '' : 'disabled'} />
@@ -511,7 +531,7 @@ $('rankMark').onclick = () => {
   const n = Math.max(1, Number($('rankTopN').value) || 20);
   const ids = new Set(stats.games.slice(0, n).map((g) => g.key));
   let c = 0;
-  for (const it of library) if (ids.has(it.id) && status(it).pick && !usbIds().has(it.id) && !selected.has(it.path)) { selected.add(it.path); c++; ids.delete(it.id); }
+  for (const it of library) if (ids.has(it.id) && status(it).pick && !onUsb(it) && !selected.has(it.path)) { selected.add(it.path); c++; ids.delete(it.id); }
   $('rankModal').classList.add('hidden');
   $('filter').value = 'all';
   renderLibrary(); renderUsb();
@@ -561,10 +581,14 @@ function catGames(which, sort) {
   const seen = new Set();
   const games = [];
   for (const it of src) {
-    if (seen.has(it.id)) continue; // sin repetidos
-    seen.add(it.id);
+    const name = Catalog.displayName(it.name);
+    // mods y ports comparten el ID del original: se repiten solo si también se llaman igual
+    const dedupe = `${it.id}|${GameMatcher.norm(name)}`;
+    if (seen.has(dedupe)) continue;
+    seen.add(dedupe);
     const h = hot.get(it.id);
-    games.push({ id: it.id, name: Catalog.displayName(it.name), hot: !!h && h.rank <= 10, score: h ? h.score : 0 });
+    const own = it.path && customCovers[fileKey(it.path)] ? fileKey(it.path) : it.id;
+    games.push({ id: own, name, hot: !!h && h.rank <= 10, score: h ? h.score : 0 });
   }
   games.sort(sort === 'hot' ? (a, b) => b.score - a.score || a.name.localeCompare(b.name, 'es') : (a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
   return games;
@@ -643,14 +667,14 @@ async function afterCoverChange(r, name) {
   customCovers = await window.api.coversCustom();
   renderLibrary();
   await refreshUsb();
-  toast(r.removed ? `Volvió la carátula original de ${name}` : `Carátula de ${name} guardada${r.usbUpdated ? ' y actualizada en el pendrive' : ''}`, 'ok');
+  toast(r.removed ? `Volvió la carátula original de ${name}` : `Carátula de ${name} guardada${r.only ? ' (solo para este juego)' : ''}${r.usbUpdated ? ' y actualizada en el pendrive' : ''}`, 'ok');
 }
 function gameFromEl(el) {
   const row = el.closest('.item, .card-g, .usbItem');
   if (!row) return null;
   if (row.classList.contains('usbItem')) return row.dataset.id ? { id: row.dataset.id, name: row.dataset.name } : null;
   const it = library.find((x) => x.path === row.dataset.path);
-  return it && it.id ? { id: it.id, name: it.name, platform: it.platform, path: it.path, inPack: packSet().has(it.path) } : null;
+  return it && it.id ? { id: it.id, name: it.name, platform: it.platform, path: it.path, coverKey: coverKeyOf(it), inPack: packSet().has(it.path) } : null;
 }
 for (const box of ['libList', 'usbList']) {
   $(box).addEventListener('contextmenu', async (e) => {
@@ -677,7 +701,8 @@ for (const box of ['libList', 'usbList']) {
     if (!g || !f) return;
     e.preventDefault();
     if (!/^image\//.test(f.type)) { toast('Arrastra una imagen (JPG o PNG)', 'err'); return; }
-    afterCoverChange(await window.api.coverSetFromFile(g.id, window.api.pathForFile(f)), g.name);
+    const key = g.coverKey || g.id;
+    afterCoverChange({ ...(await window.api.coverSetFromFile(key, window.api.pathForFile(f))), only: key !== g.id }, g.name);
   });
 }
 
@@ -922,7 +947,7 @@ function packRender() {
   $('packSum').innerHTML = `<span class="tag ps1">${items.length} juegos</span><span class="tag cd">${gb(bytes)}</span>${kitOk ? '' : '<span class="tag none">Configura el kit en ⚙ para poder pasarlos</span>'}${packError ? `<span class="tag none">${esc(packError)}</span>` : ''}`;
   $('packList').innerHTML = items.length ? items.map((x) => `
     <div class="pk" data-path="${esc(x.path)}">
-      ${coverUrl(x.id) ? `<img class="cover" src="${coverUrl(x.id)}" alt="" />` : '<span class="cover ph">?</span>'}
+      ${coverFor(x) ? `<img class="cover" src="${coverFor(x)}" alt="" />` : '<span class="cover ph">?</span>'}
       <span>${esc(Catalog.displayName(x.name))}</span><small>${gb(x.size)}</small>
       ${x.fromPack ? '<small title="Está en la carpeta del pack: para sacarlo, sácalo de la carpeta">📁</small>' : '<button class="del" title="Quitar del pack">✕</button>'}
     </div>`).join('') : '<div class="empty">El pack está vacío. Elige la carpeta donde tienes los juegos de regalo, o haz click derecho → "Agregar al pack" sobre un juego de PS1.</div>';

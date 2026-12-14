@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.14.0
+- Mods, ports y emuladores que comparten el ID de otro juego (SNES/Mario Kart, Winning Eleven con mods): la carátula propia queda solo para ese archivo, en la app y en el catálogo.
+- Ya no se marcan como "Repetido en el PC" ni como "En el pendrive" por compartir el ID: se comparan también tamaño y nombre.
+- El catálogo muestra cada mod por separado.
+
 ## 1.13.0
 - Carátulas en el tamaño de OPL (140x200 JPG) al pasarlas al pendrive: las de 512x736 usaban ~1 MB de RAM cada una en la PS2.
 - Las carátulas grandes que ya estaban en el pendrive se achican solas al conectarlo.

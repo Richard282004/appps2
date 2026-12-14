@@ -1,6 +1,6 @@
 {
-  "version": "1.13.0",
-  "file": "app-1.13.0.asar",
-  "sha256": "5d39f310f6c1c9fbccd74db4622b8ec82b737a17018a03427e913ee35838d078",
-  "notes": "Carátulas en tamaño OPL (140x200) para no llenar la RAM de la PS2"
+  "version": "1.14.0",
+  "file": "app-1.14.0.asar",
+  "sha256": "f711a0efbb47da5df861086aeba6593d2bfe1618a3d7bd49f7b53db449e9aec2",
+  "notes": "Carátulas propias por archivo para mods y ports que comparten ID"
 }

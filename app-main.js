@@ -251,10 +251,18 @@ function oplCoverJpeg(src) {
   return img.resize({ width: OPL_COVER_W, height: OPL_COVER_H, quality: 'best' }).toJPEG(90);
 }
 
-async function downloadCover(id, oplRoot) {
+// clave de carátula para un archivo puntual (mods y ports que comparten el ID del juego original)
+function fileCoverKey(p) {
+  let h = 5381;
+  for (const ch of String(p).toLowerCase()) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+  return `f_${h.toString(16)}`;
+}
+
+async function downloadCover(id, oplRoot, filePath) {
   const artDir = path.join(oplRoot, 'ART');
   const dest = path.join(artDir, `${id}_COV.jpg`);
-  const custom = customCoverPath(id);
+  const own = filePath && customCoverPath(fileCoverKey(filePath));
+  const custom = own && fs.existsSync(own) ? own : customCoverPath(id);
   if (fs.existsSync(custom)) {
     // la carátula que puso el usuario manda, aunque ya haya otra en el pendrive
     await fsp.mkdir(artDir, { recursive: true });
@@ -374,7 +382,7 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
           log('INFO', `copiado ${it.name} -> ${sub}\\${destName}`);
         }
         if (!isPs1 && opts.downloadCovers) {
-          try { cover = await downloadCover(it.id, oplRoot); } catch { cover = 'error'; }
+          try { cover = await downloadCover(it.id, oplRoot, it.path); } catch { cover = 'error'; }
         }
         results.push({ name: it.name, status: 'ok', dest: `${sub}\\${destName}`, cover, platform: plat });
         if (!isPs1) { try { recordRequests([{ id: it.id, name: it.name }]); } catch (e) { log('ERROR', 'stats', e); } }
@@ -823,6 +831,7 @@ ipcMain.handle('stats:reset', () => { writeJson(statsFile(), { games: {}, missin
 const coverCacheDir = () => path.join(app.getPath('userData'), 'covers');
 async function coverData(id) {
   if (fs.existsSync(customCoverPath(id))) return fs.readFileSync(customCoverPath(id));
+  if (id.startsWith('f_')) return null; // carátula de archivo puntual: solo la propia
   const kc = kitCover(findKitCached(), id);
   if (kc) return fs.readFileSync(kc);
   const file = path.join(coverCacheDir(), `${id}.jpg`);
@@ -921,7 +930,8 @@ function saveCustomCover(id, img) {
   fs.writeFileSync(customCoverPath(id), target.toJPEG(90));
   // la caché del catálogo ya no sirve para este juego
   try { fs.unlinkSync(path.join(coverCacheDir(), `${id}.jpg`)); } catch {}
-  const usbUpdated = pushCoverToUsb(id);
+  // una carátula de un archivo puntual no pisa la del ID en el pendrive (se usa al pasar ese archivo)
+  const usbUpdated = id.startsWith('f_') ? false : pushCoverToUsb(id);
   log('INFO', `carátula personalizada para ${id}${usbUpdated ? ' (copiada al pendrive)' : ''}`);
   return { ok: true, usbUpdated };
 }
@@ -936,19 +946,21 @@ ipcMain.handle('covers:setFromFile', async (_e, id, file) => {
 });
 
 ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
-  const hasCustom = fs.existsSync(customCoverPath(game.id));
+  const key = game.coverKey || game.id;
+  const only = key !== game.id;
+  const hasCustom = fs.existsSync(customCoverPath(key));
   const clipImg = clipboard.readImage();
   let clicked = false;
   const done = (r) => resolve(r);
   const click = (fn) => () => { clicked = true; fn(); };
   const menu = Menu.buildFromTemplate([
-    { label: game.name, enabled: false },
+    { label: only ? `${game.name} (carátula solo para este archivo)` : game.name, enabled: false },
     { type: 'separator' },
     { label: 'Poner carátula desde archivo…', click: click(async () => {
       const r = await dialog.showOpenDialog(win, { title: `Carátula para ${game.name}`, properties: ['openFile'], filters: [{ name: 'Imagen', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] }] });
-      done(r.canceled ? null : saveCustomCover(game.id, nativeImage.createFromPath(r.filePaths[0])));
+      done(r.canceled ? null : { ...saveCustomCover(key, nativeImage.createFromPath(r.filePaths[0])), only });
     }) },
-    { label: 'Pegar carátula copiada (imagen del portapapeles)', enabled: !clipImg.isEmpty(), click: click(() => done(saveCustomCover(game.id, clipImg))) },
+    { label: 'Pegar carátula copiada (imagen del portapapeles)', enabled: !clipImg.isEmpty(), click: click(() => done({ ...saveCustomCover(key, clipImg), only })) },
     { label: 'Buscar carátula en Google…', click: click(() => {
       shell.openExternal(`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${game.name} ps2 cover`)}`);
       done({ info: 'Copia la imagen (click derecho → Copiar imagen) y vuelve a "Pegar carátula copiada".' });
@@ -961,7 +973,7 @@ ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
     ] : []),
     { type: 'separator' },
     { label: 'Quitar mi carátula (volver a la original)', enabled: hasCustom, click: click(() => {
-      try { fs.unlinkSync(customCoverPath(game.id)); } catch {}
+      try { fs.unlinkSync(customCoverPath(key)); } catch {}
       done({ ok: true, removed: true });
     }) },
   ]);
