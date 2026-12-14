@@ -55,6 +55,7 @@ function visibleItems() {
   return library.filter((it) => {
     if (q && !(`${it.name} ${it.file} ${it.id || ''}`.toLowerCase().includes(q))) return false;
     const st = status(it);
+    if (f === 'sel') return selected.has(it.path);
     if (f === 'new') return st.pick && st.cls !== 'ok';
     if (f === 'usb') return st.cls === 'ok';
     if (f === 'bad') return st.cls === 'bad';
@@ -72,7 +73,8 @@ function renderLibrary() {
   else if (so === 'sizeAsc') items.sort((a, b) => a.size - b.size);
   if (so === 'hot' || $('filter').value === 'hot') items.sort((a, b) => (hot.get(b.id)?.score || 0) - (hot.get(a.id)?.score || 0));
   $('libCount').textContent = `${items.length} de ${library.length} juegos · ${selected.size} marcados`;
-  if (!items.length) { $('libList').innerHTML = '<div class="empty">No hay juegos que coincidan.</div>'; return; }
+  selButton();
+  if (!items.length) { $('libList').innerHTML = `<div class="empty">${$('filter').value === 'sel' ? 'Todavía no marcas ningún juego.' : 'No hay juegos que coincidan.'}</div>`; return; }
   const grid = view === 'grid';
   $('libList').classList.toggle('grid', grid);
   $('libList').innerHTML = items.map((it) => {
@@ -103,6 +105,19 @@ function renderLibrary() {
     </div>`;
   }).join('');
 }
+
+// botón "✓ Marcados (N)": muestra solo lo marcado; otro clic vuelve a todos
+let prevFilter = 'all';
+function selButton() {
+  const b = $('onlySelBtn');
+  b.textContent = `✓ Marcados (${selected.size})`;
+  b.classList.toggle('on', $('filter').value === 'sel');
+}
+$('onlySelBtn').onclick = () => {
+  if ($('filter').value === 'sel') $('filter').value = prevFilter === 'sel' ? 'all' : prevFilter;
+  else { prevFilter = $('filter').value; $('filter').value = 'sel'; }
+  renderLibrary();
+};
 
 function renderUsb() {
   $('fsType').textContent = usb.error ? 'No conectado' : (usb.fsType || 'Desconocido');
@@ -221,6 +236,7 @@ $('libList').addEventListener('click', (e) => {
   const cb = row.querySelector('input[type=checkbox]');
   if (cb) cb.checked = on;
   $('libCount').textContent = $('libCount').textContent.replace(/\d+ marcados/, `${selected.size} marcados`);
+  selButton();
   renderUsb();
 });
 function setView(v) {

@@ -1,6 +1,6 @@
 {
-  "version": "1.14.0",
-  "file": "app-1.14.0.asar",
-  "sha256": "f711a0efbb47da5df861086aeba6593d2bfe1618a3d7bd49f7b53db449e9aec2",
-  "notes": "Carátulas propias por archivo para mods y ports que comparten ID"
+  "version": "1.15.0",
+  "file": "app-1.15.0.asar",
+  "sha256": "66784fecfb6729075fb3ec144ab370ff1d93667d2de60a74ab602c0ffaf906fc",
+  "notes": "Botón para ver solo los juegos marcados"
 }

@@ -32,6 +32,7 @@
         <input id="search" type="search" placeholder="Buscar juego…" />
         <select id="filter">
           <option value="all">Todos</option>
+          <option value="sel">✓ Solo marcados</option>
           <option value="new">No están en el pendrive</option>
           <option value="usb">Ya en el pendrive</option>
           <option value="bad">Con problemas</option>
@@ -49,6 +50,7 @@
           <button data-view="list" title="Lista">☰</button>
           <button data-view="grid" title="Carátulas">▦</button>
         </div>
+        <button class="ghost" id="onlySelBtn" title="Ver solo los juegos que marcaste">✓ Marcados (0)</button>
         <button class="ghost" id="selAll">Marcar visibles</button>
         <button class="ghost" id="selNone">Desmarcar</button>
       </div>

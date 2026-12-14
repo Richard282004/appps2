@@ -221,3 +221,4 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .tag.ps1 { background: rgba(160,110,255,.16); color: #c8a8ff; }
 .modal .card { background: var(--bg); }
 .pk { display: grid; grid-template-columns: 34px 1fr 90px 28px; gap: 10px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+#onlySelBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }

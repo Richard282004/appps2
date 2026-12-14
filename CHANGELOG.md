@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.15.0
+- Botón "✓ Marcados (N)" para ver solo los juegos marcados (otro clic vuelve a la lista completa). También en el filtro: "Solo marcados".
+
 ## 1.14.0
 - Mods, ports y emuladores que comparten el ID de otro juego (SNES/Mario Kart, Winning Eleven con mods): la carátula propia queda solo para ese archivo, en la app y en el catálogo.
 - Ya no se marcan como "Repetido en el PC" ni como "En el pendrive" por compartir el ID: se comparan también tamaño y nombre.
