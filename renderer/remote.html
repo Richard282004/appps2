@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>OPL Transfer · Remoto</title>
+<style>
+:root { --bg:#111317; --panel:#181b21; --panel2:#1f232b; --line:#2a2f39; --text:#e8eaee; --muted:#8a93a3; --accent:#3d7bfd; --ok:#2fb67c; --warn:#e5a53a; --bad:#e5534b; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+.hidden { display: none !important; }
+header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); background: var(--panel); border-bottom: 1px solid var(--line); }
+header b { font-size: 17px; } header b span { color: var(--accent); }
+header .usb { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+main { padding: 12px 14px 150px; max-width: 760px; margin: 0 auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.card h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-weight: 600; width: 100%; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn:disabled { opacity: .45; }
+.row { display: flex; gap: 8px; } .row > * { flex: 1; }
+input[type=text], input[type=password], input[type=search], textarea, select { width: 100%; min-height: 46px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+label.f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+.chip { flex: 0 0 auto; padding: 8px 14px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.game { display: grid; grid-template-columns: 44px 1fr 28px; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; }
+.game img, .game .ph { width: 44px; height: 62px; border-radius: 5px; object-fit: cover; background: var(--panel2); display: grid; place-items: center; color: var(--muted); font-size: 11px; }
+.game .n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.game small { color: var(--muted); font-size: 12px; }
+.game .chk { width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--line); display: grid; place-items: center; color: transparent; font-weight: 700; }
+.game.sel .chk { background: var(--accent); border-color: var(--accent); color: #fff; }
+.game.off { opacity: .45; }
+.tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; margin-left: 4px; }
+.tag.ok { background: rgba(47,182,124,.15); color: var(--ok); } .tag.bad { background: rgba(229,83,75,.15); color: var(--bad); } .tag.ps1 { background: rgba(160,110,255,.16); color: #c8a8ff; } .tag.warn { background: rgba(229,120,58,.16); color: #f0a060; }
+.bar { height: 10px; border-radius: 99px; background: var(--bg); overflow: hidden; margin: 8px 0; position: relative; }
+.bar div { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); }
+.bar .used { background: #586273; }
+.muted { color: var(--muted); font-size: 13px; }
+.bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.cta { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.cta span { flex: 1; font-size: 13px; color: var(--muted); } .cta .btn { width: auto; }
+nav { display: grid; grid-template-columns: repeat(3, 1fr); }
+nav button { padding: 10px 0 12px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+nav button.on { color: var(--accent); }
+nav svg { width: 22px; height: 22px; }
+.list-usb div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.drive { display: block; width: 100%; text-align: left; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); margin-bottom: 8px; }
+.drive.on { border-color: var(--accent); }
+.res div { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.res .ok { color: var(--ok); } .res .bad { color: var(--bad); }
+pre.wa { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 14px/1.45 system-ui, sans-serif; margin: 0 0 10px; user-select: all; }
+.toast { position: fixed; left: 14px; right: 14px; bottom: 140px; z-index: 20; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.toast.err { border-left-color: var(--bad); }
+.login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login .card { width: 100%; max-width: 360px; }
+.sheet { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; }
+.sheet > div { width: 100%; max-height: 90vh; overflow: auto; background: var(--panel); border-radius: 16px 16px 0 0; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body>
+
+<section id="vLogin" class="login hidden">
+  <form class="card" id="loginForm">
+    <h3>OPL Transfer · Control remoto</h3>
+    <label class="f">Clave <input type="password" id="pass" autocomplete="current-password" required></label>
+    <button class="btn primary" type="submit">Entrar</button>
+    <p class="muted" id="loginMsg"></p>
+  </form>
+</section>
+
+<div id="vApp" class="hidden">
+  <header>
+    <b>OPL <span>Remoto</span></b>
+    <div class="usb" id="hdrUsb">—</div>
+  </header>
+
+  <main>
+    <!-- JUEGOS -->
+    <section id="tGames">
+      <input type="search" id="q" placeholder="Buscar juego…" aria-label="Buscar juego">
+      <div class="chips" id="chips">
+        <button class="chip on" data-f="all">Todos</button>
+        <button class="chip" data-f="sel">✓ Marcados</button>
+        <button class="chip" data-f="ps2">PS2</button>
+        <button class="chip" data-f="ps1">PS1</button>
+        <button class="chip" data-f="new">No en pendrive</button>
+        <button class="chip" id="pasteBtn" data-f="">📋 Lista del cliente</button>
+      </div>
+      <p class="muted" id="libInfo">Cargando juegos…</p>
+      <div id="games"></div>
+    </section>
+
+    <!-- PENDRIVE -->
+    <section id="tUsb" class="hidden">
+      <div class="card">
+        <h3>Pendrive elegido</h3>
+        <div id="usbInfo" class="muted">—</div>
+        <div class="bar"><div class="used" id="usedBar"></div><div id="selBar"></div></div>
+        <div class="muted" id="usbSpace"></div>
+      </div>
+      <div class="card">
+        <h3>Cambiar pendrive</h3>
+        <div id="drives" class="muted">Buscando…</div>
+        <button class="btn" id="drivesBtn">⟳ Buscar de nuevo</button>
+      </div>
+      <div class="card">
+        <h3>Juegos en el pendrive</h3>
+        <div class="list-usb" id="usbGames"></div>
+      </div>
+      <div class="card">
+        <h3>Formatear pendrive nuevo (exFAT)</h3>
+        <p class="muted">Borra todo, deja MBR + exFAT y crea las carpetas de OPL. Si la app del PC no está como administrador, Windows pedirá permiso en el PC.</p>
+        <div id="disks" class="muted">—</div>
+        <label class="f">Nombre (máx. 11) <input type="text" id="fmtLabel" maxlength="11" value="PS2"></label>
+        <div class="row"><button class="btn" id="disksBtn">Buscar pendrives USB</button><button class="btn danger" id="fmtBtn" disabled>Formatear</button></div>
+      </div>
+      <button class="btn" id="logoutBtn">Cerrar sesión</button>
+    </section>
+
+    <!-- COPIA -->
+    <section id="tCopy" class="hidden">
+      <div class="card">
+        <h3>Pasar juegos</h3>
+        <label class="f">Cliente <input type="text" id="client" placeholder="Nombre o teléfono" maxlength="60"></label>
+        <label class="f">Precio (opcional) <input type="text" id="price" inputmode="numeric" placeholder="$"></label>
+        <div class="muted" id="copySum"></div>
+        <div style="height:10px"></div>
+        <button class="btn primary" id="goBtn" disabled>Pasar al pendrive</button>
+      </div>
+      <div class="card hidden" id="progCard">
+        <h3 id="progTitle">Copiando…</h3>
+        <div class="muted" id="progName"></div>
+        <div class="bar"><div id="progFile"></div></div>
+        <div class="bar"><div id="progAll"></div></div>
+        <div class="muted" id="progMeta"></div>
+        <div style="height:10px"></div>
+        <button class="btn" id="cancelBtn">Cancelar</button>
+        <div class="res" id="results"></div>
+      </div>
+      <div class="card">
+        <h3>Resumen para el cliente</h3>
+        <pre class="wa" id="wa">Marca juegos para armar el resumen.</pre>
+        <div class="row"><button class="btn" id="copyWa">Copiar</button><a class="btn primary" id="sendWa" href="#" target="_blank" rel="noopener">WhatsApp</a></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="bottom">
+    <div class="cta"><span id="ctaInfo">0 marcados</span><button class="btn primary" id="ctaBtn">Pasar →</button></div>
+    <nav>
+      <button class="on" data-t="tGames"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M3 10h5M3 15h5"/></svg>Juegos</button>
+      <button data-t="tUsb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="9" width="10" height="13" rx="2"/><path d="M9 9V3h6v6M11 5v1M13 5v1"/></svg>Pendrive</button>
+      <button data-t="tCopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Pasar</button>
+    </nav>
+  </div>
+</div>
+
+<div class="sheet hidden" id="pasteSheet">
+  <div>
+    <h3 style="margin:0 0 10px">Lista del cliente</h3>
+    <p class="muted">Pega el mensaje del cliente: la app busca cada juego y marca los que encuentra.</p>
+    <textarea id="pasteText" rows="8" placeholder="1. gta san andreas&#10;2. god of war 2"></textarea>
+    <div style="height:10px"></div>
+    <div class="row"><button class="btn" id="pasteClose">Cancelar</button><button class="btn primary" id="pasteGo">Buscar y marcar</button></div>
+    <div class="res" id="pasteRes"></div>
+  </div>
+</div>
+
+<script src="/match.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const gb = (b) => (b == null ? '—' : b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : `${Math.round(b / 1024 ** 2)} MB`);
+const clean = (n) => String(n).replace(/\.(iso|bin|cue)$/i, '').replace(/^S[CL][A-Z]{2}[_-]\d{3}\.?\d{2}\.?/i, '').replace(/[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\s+/g, ' ').trim();
+let lib = [], state = null, filter = 'all', pollT = null;
+const selected = new Set(JSON.parse(localStorage.getItem('opl_sel') || '[]'));
+const saveSel = () => { try { localStorage.setItem('opl_sel', JSON.stringify([...selected])); } catch {} };
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-OPL': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  if (r.status === 401 && path !== '/api/login') { showLogin(); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && !j.error) j.error = `Error ${r.status}`;
+  return j;
+}
+function toast(t, err) {
+  const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = t;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 3500);
+}
+function showLogin() { $('vApp').classList.add('hidden'); $('vLogin').classList.remove('hidden'); }
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api('/api/login', { password: $('pass').value });
+  if (r.error) { $('loginMsg').textContent = r.error; return; }
+  $('pass').value = ''; start();
+};
+
+// ---------- estado ----------
+const usbIds = () => new Set(((state && state.usb && state.usb.games) || []).map((g) => g.id).filter(Boolean));
+async function loadState() {
+  state = await api('/api/state');
+  const u = state.usb || {};
+  $('hdrUsb').innerHTML = u.error ? 'Sin pendrive' : `${esc(state.oplRoot)} · ${esc(u.fsType || '')}<br>${gb(u.free)} libres`;
+  $('usbInfo').textContent = u.error ? u.error : `${state.oplRoot} · ${u.fsType || '?'} · ${(u.games || []).length} juegos`;
+  if (u.total) { $('usedBar').style.width = `${((u.total - u.free) / u.total) * 100}%`; }
+  $('usbGames').innerHTML = (u.games || []).map((g) => `<div><span>${esc(clean(g.file))}${g.platform === 'ps1' ? '<span class="tag ps1">PS1</span>' : ''}</span><small class="muted">${gb(g.size)}</small></div>`).join('') || '<span class="muted">Vacío</span>';
+  updateCta();
+}
+async function loadLib() {
+  const r = await api('/api/library');
+  if (r.error) { $('libInfo').textContent = r.error; return; }
+  lib = r.items;
+  for (const p of [...selected]) if (!lib.some((i) => i.path === p)) selected.delete(p);
+  renderGames(); updateCta();
+}
+
+// ---------- juegos ----------
+function visible() {
+  const q = GameMatcher.norm($('q').value);
+  const ids = usbIds();
+  return lib.filter((it) => {
+    if (q && !GameMatcher.norm(it.name).includes(q)) return false;
+    if (filter === 'sel') return selected.has(it.path);
+    if (filter === 'ps1') return it.platform === 'ps1';
+    if (filter === 'ps2') return it.platform !== 'ps1';
+    if (filter === 'new') return it.supported && !ids.has(it.id);
+    return true;
+  });
+}
+function renderGames() {
+  const items = visible(), ids = usbIds();
+  $('libInfo').textContent = `${items.length} de ${lib.length} juegos`;
+  $('games').innerHTML = items.slice(0, 400).map((it) => {
+    const ok = it.supported && it.id;
+    const tags = (it.platform === 'ps1' ? '<span class="tag ps1">PS1</span>' : '') + (ids.has(it.id) ? '<span class="tag ok">En pendrive</span>' : '') +
+      (it.bad ? '<span class="tag warn">⚠ falla</span>' : '') + (!ok ? `<span class="tag bad">${esc(it.problem || 'no se puede')}</span>` : '');
+    return `<button class="game ${selected.has(it.path) ? 'sel' : ''} ${ok ? '' : 'off'}" data-p="${esc(it.path)}" ${ok ? '' : 'disabled'}>
+      ${it.cover ? `<img loading="lazy" src="/api/cover/${encodeURIComponent(it.cover)}" alt="">` : '<span class="ph">?</span>'}
+      <span><span class="n">${esc(clean(it.name))}</span><small>${gb(it.size)}</small>${tags}</span>
+      <span class="chk">✓</span></button>`;
+  }).join('') + (items.length > 400 ? '<p class="muted">Usa el buscador para ver más.</p>' : '');
+}
+$('games').addEventListener('click', (e) => {
+  const b = e.target.closest('.game'); if (!b || b.disabled) return;
+  const p = b.dataset.p; selected.has(p) ? selected.delete(p) : selected.add(p);
+  b.classList.toggle('sel', selected.has(p)); saveSel(); updateCta();
+});
+$('games').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') { const s = document.createElement('span'); s.className = 'ph'; s.textContent = '?'; e.target.replaceWith(s); } }, true);
+$('q').oninput = renderGames;
+$('chips').addEventListener('click', (e) => {
+  const c = e.target.closest('.chip'); if (!c || !c.dataset.f) return;
+  filter = c.dataset.f; document.querySelectorAll('#chips .chip').forEach((x) => x.classList.toggle('on', x === c)); renderGames();
+});
+
+// ---------- lista del cliente ----------
+$('pasteBtn').onclick = () => { $('pasteSheet').classList.remove('hidden'); $('pasteRes').innerHTML = ''; };
+$('pasteClose').onclick = () => $('pasteSheet').classList.add('hidden');
+$('pasteGo').onclick = () => {
+  const rows = GameMatcher.matchList($('pasteText').value, lib.filter((i) => i.supported && i.id));
+  let n = 0;
+  $('pasteRes').innerHTML = rows.map((r) => {
+    const it = r.choice && lib.find((x) => x.path === r.choice);
+    if (it && r.level === 'sure') { if (!selected.has(it.path)) n++; selected.add(it.path); }
+    return `<div class="${it ? (r.level === 'sure' ? 'ok' : '') : 'bad'}">${esc(r.line)} → ${it ? esc(clean(it.name)) + (r.level === 'sure' ? ' ✓' : ' (revisa, no marcado)') : 'no lo tengo'}</div>`;
+  }).join('');
+  saveSel(); renderGames(); updateCta(); toast(`${n} juegos marcados`);
+};
+
+// ---------- pendrive ----------
+async function loadDrives() {
+  $('drives').textContent = 'Buscando…';
+  const r = await api('/api/drives');
+  $('drives').innerHTML = (r.drives || []).map((d) => `<button class="drive ${state && d.root === state.oplRoot ? 'on' : ''}" data-r="${esc(d.root)}"><b>${esc(d.root)} ${esc(d.label)}</b> ${d.hasOpl ? '<span class="tag ok">OPL</span>' : ''}<br><small class="muted">${esc(d.fsType || '?')} · ${gb(d.free)} libres de ${gb(d.size)}</small></button>`).join('') || 'No hay pendrives conectados.';
+}
+$('drives').addEventListener('click', async (e) => {
+  const b = e.target.closest('.drive'); if (!b) return;
+  const r = await api('/api/usb', { root: b.dataset.r });
+  if (r.error) return toast(r.error, true);
+  toast(`Pendrive ${b.dataset.r} elegido`); await loadState(); loadDrives(); renderGames();
+});
+$('drivesBtn').onclick = loadDrives;
+let disks = [], fmtDisk = null;
+$('disksBtn').onclick = async () => {
+  $('disks').textContent = 'Buscando…';
+  const r = await api('/api/disks');
+  disks = r.disks || [];
+  $('disks').innerHTML = disks.map((d) => `<button class="drive" data-n="${d.number}"><b>${esc(d.name)}</b> ${d.letters.length ? '(' + esc(d.letters.join(', ')) + ')' : ''}<br><small class="muted">${gb(d.size)} · ${esc(d.fs.join(', ') || 'sin formato')}</small></button>`).join('') || (r.error ? esc(r.error) : 'No hay pendrives USB.');
+};
+$('disks').addEventListener('click', (e) => {
+  const b = e.target.closest('.drive'); if (!b) return;
+  fmtDisk = disks.find((d) => d.number === Number(b.dataset.n));
+  document.querySelectorAll('#disks .drive').forEach((x) => x.classList.toggle('on', x === b));
+  $('fmtBtn').disabled = false;
+});
+$('fmtBtn').onclick = async () => {
+  if (!fmtDisk || !confirm(`¿Borrar TODO lo que tiene ${fmtDisk.name} (${gb(fmtDisk.size)})?`)) return;
+  $('fmtBtn').disabled = true; toast('Formateando… puede tardar un poco');
+  const r = await api('/api/format', { number: fmtDisk.number, size: fmtDisk.size, label: $('fmtLabel').value });
+  $('fmtBtn').disabled = false;
+  if (r.error) return toast(r.error, true);
+  toast(`Listo: ${r.root} en exFAT con carpetas OPL`); await loadState(); loadDrives();
+};
+$('logoutBtn').onclick = async () => { await api('/api/logout', {}); showLogin(); };
+
+// ---------- pasar ----------
+function selItems() { return lib.filter((i) => selected.has(i.path)); }
+function waText() {
+  const items = selItems().map((i) => ({ name: clean(i.name), platform: i.platform, size: i.size }));
+  const ps2 = items.filter((g) => g.platform !== 'ps1').sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const ps1 = items.filter((g) => g.platform === 'ps1').sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const c = $('client').value.trim(), price = Number(String($('price').value).replace(/[^\d]/g, ''));
+  const L = [`🎮 *Juegos PS2${c ? ' – ' + c : ''}*`, `📅 ${new Date().toLocaleDateString('es-CL')}`, '', `*${ps2.length} juego${ps2.length === 1 ? '' : 's'}:*`];
+  ps2.forEach((g, i) => L.push(`${i + 1}. ${g.name}`));
+  if (ps1.length) { L.push('', `🎁 *De regalo, ${ps1.length} de PS1:*`); ps1.forEach((g, i) => L.push(`${i + 1}. ${g.name}`)); }
+  L.push('', `💾 Total: ${gb(items.reduce((a, g) => a + g.size, 0))}`);
+  if (price) L.push(`💰 Valor: $${price.toLocaleString('es-CL')}`);
+  return L.join('\n');
+}
+function updateCta() {
+  const items = selItems(), bytes = items.reduce((a, i) => a + i.size, 0);
+  const free = state && state.usb && state.usb.free;
+  $('ctaInfo').textContent = `${items.length} marcados · ${gb(bytes)}${free != null ? ` de ${gb(free)} libres` : ''}`;
+  $('ctaInfo').style.color = free != null && bytes > free ? 'var(--bad)' : '';
+  $('copySum').textContent = items.length ? `${items.length} juegos · ${gb(bytes)} → ${state ? state.oplRoot : ''}` : 'No hay juegos marcados.';
+  $('goBtn').disabled = !items.length || (free != null && bytes > free) || (state && state.usb && state.usb.error);
+  if (state && state.usb && state.usb.total) $('selBar').style.cssText = `left:${((state.usb.total - free) / state.usb.total) * 100}%;width:${Math.min(bytes, free) / state.usb.total * 100}%`;
+  $('wa').textContent = items.length ? waText() : 'Marca juegos para armar el resumen.';
+  $('sendWa').href = `https://wa.me/?text=${encodeURIComponent($('wa').textContent)}`;
+}
+$('client').oninput = updateCta; $('price').oninput = updateCta;
+$('copyWa').onclick = async () => {
+  try { await navigator.clipboard.writeText($('wa').textContent); toast('Resumen copiado'); }
+  catch { const r = document.createRange(); r.selectNodeContents($('wa')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); toast('Resumen copiado'); }
+};
+$('ctaBtn').onclick = () => tab('tCopy');
+$('goBtn').onclick = async () => {
+  const r = await api('/api/transfer', { paths: [...selected], client: $('client').value.trim() });
+  if (r.error) return toast(r.error, true);
+  $('progCard').classList.remove('hidden'); $('results').innerHTML = ''; $('goBtn').disabled = true; poll();
+};
+$('cancelBtn').onclick = async () => { await api('/api/cancel', {}); toast('Cancelando…'); };
+async function poll() {
+  clearTimeout(pollT);
+  const r = await api('/api/progress').catch(() => null);
+  if (!r) return (pollT = setTimeout(poll, 2000));
+  const d = r.progress || {};
+  if (r.running) {
+    $('progCard').classList.remove('hidden');
+    $('progTitle').textContent = `Copiando ${d.count ? `${(d.index || 0) + 1} de ${d.count}` : '…'}`;
+    $('progName').textContent = d.name ? clean(d.name) : '';
+    $('progFile').style.width = d.size ? `${(d.copied / d.size) * 100}%` : '0';
+    $('progAll').style.width = `${(d.overall || 0) * 100}%`;
+    const eta = d.eta == null ? '' : d.eta >= 60 ? ` · quedan ~${Math.round(d.eta / 60)} min` : ` · quedan ~${d.eta} s`;
+    $('progMeta').textContent = `${Math.round((d.overall || 0) * 100)}%${d.speed ? ` · ${(d.speed / 1e6).toFixed(1)} MB/s` : ''}${eta}`;
+    $('cancelBtn').classList.remove('hidden');
+    pollT = setTimeout(poll, 1000);
+  } else if (r.results || r.error) {
+    $('cancelBtn').classList.add('hidden');
+    $('progAll').style.width = '100%';
+    if (r.error) { $('progTitle').textContent = 'No se pudo copiar'; $('results').innerHTML = `<div class="bad">${esc(r.error)}</div>`; }
+    else {
+      const ok = r.results.filter((x) => x.status === 'ok').length;
+      $('progTitle').textContent = `Listo: ${ok} de ${r.results.length} copiados`;
+      $('results').innerHTML = r.results.map((x) => `<div class="${x.status === 'ok' ? 'ok' : 'bad'}">${x.status === 'ok' ? '✓' : '✕'} ${esc(clean(x.name))}${x.status === 'ok' ? '' : ': ' + esc(x.status)}</div>`).join('') + '<div class="muted">El pedido quedó guardado en el PC.</div>';
+      const okNames = new Set(r.results.filter((x) => x.status === 'ok').map((x) => x.name));
+      for (const it of selItems()) if (okNames.has(it.name)) selected.delete(it.path);
+      saveSel();
+    }
+    loadState(); renderGames(); updateCta();
+  }
+}
+
+// ---------- navegación ----------
+function tab(id) {
+  for (const s of ['tGames', 'tUsb', 'tCopy']) $(s).classList.toggle('hidden', s !== id);
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.t === id));
+  $('ctaBtn').classList.toggle('hidden', id === 'tCopy');
+  if (id === 'tUsb') loadDrives();
+  window.scrollTo(0, 0);
+}
+document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) tab(b.dataset.t); });
+
+async function start() {
+  try { await loadState(); } catch { return; }
+  $('vLogin').classList.add('hidden'); $('vApp').classList.remove('hidden');
+  await loadLib(); poll();
+}
+start();
+</script>
+</body>
+</html>

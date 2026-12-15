@@ -1,5 +1,11 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, net, powerSaveBlocker, nativeImage, clipboard, Menu } = require('electron');
 const { pathToFileURL } = require('url');
+// registro de los manejadores IPC, para que el control remoto (web) use exactamente la misma lógica
+const ipcHandlers = {};
+{
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (name, fn) => { ipcHandlers[name] = fn; return handle(name, fn); };
+}
 const path = require('path');
 const fs = require('fs');
 const fsp = require('fs/promises');
@@ -86,7 +92,11 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 
-const send = (channel, data) => win && !win.isDestroyed() && win.webContents.send(channel, data);
+const remoteLive = { progress: null };
+const send = (channel, data) => {
+  if (channel === 'transfer:progress') remoteLive.progress = data;
+  if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+};
 
 // ---------- utilidades ----------
 function cleanName(name) {
@@ -127,7 +137,12 @@ async function freeSpace(root) {
 
 // ---------- IPC ----------
 ipcMain.handle('settings:get', () => ({ ...defaultSettings, ...readJson(settingsFile(), {}) }));
-ipcMain.handle('settings:set', (_e, s) => { writeJson(settingsFile(), s); return true; });
+ipcMain.handle('settings:set', (_e, s) => {
+  // la config del control remoto (clave, túnel) la maneja solo su tarjeta: que un guardado normal no la pise
+  const { remote: _ignored, ...rest } = s || {};
+  writeJson(settingsFile(), { ...rest, remote: readJson(settingsFile(), {}).remote });
+  return true;
+});
 
 ipcMain.handle('dialog:folder', async (_e, current) => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath: current || undefined });
@@ -1198,5 +1213,273 @@ ipcMain.handle('admin:relaunch', async () => {
   // soltar el candado de "una sola ventana" antes, para que la nueva (administrador) pueda abrir
   app.releaseSingleInstanceLock();
   execFile('schtasks', ['/run', '/tn', ADMIN_TASK], { windowsHide: true }, () => setTimeout(() => app.exit(0), 500));
+  return { ok: true };
+});
+
+// ======================================================================================
+// Control desde el celular: página web propia con clave, servida por la app
+// ======================================================================================
+const http = require('http');
+const os = require('os');
+let remoteServer = null, remoteBlocker = null;
+const remoteSessions = new Map(); // token → vence
+const loginFails = new Map();     // ip → { n, until }
+const remoteJob = { running: false, results: null, error: null, client: '', items: [], startedAt: 0 };
+
+function hashPass(pass, salt = crypto.randomBytes(16).toString('hex')) {
+  return `${salt}:${crypto.scryptSync(String(pass), salt, 32).toString('hex')}`;
+}
+function checkPass(pass, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, hash] = stored.split(':');
+  const got = crypto.scryptSync(String(pass), salt, 32);
+  const want = Buffer.from(hash, 'hex');
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+function lanUrls(port) {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(`http://${a.address}:${port}`);
+  }
+  return out;
+}
+function readBody(req, max = 1 << 20) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(new Error('muy grande')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+}
+function sendJson(res, code, obj, headers = {}) {
+  const body = Buffer.from(JSON.stringify(obj));
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+  res.end(body);
+}
+function cookieToken(req) {
+  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)opl_t=([a-f0-9]{64})/);
+  return m ? m[1] : null;
+}
+function authed(req) {
+  const t = cookieToken(req);
+  const exp = t && remoteSessions.get(t);
+  if (!exp || exp < Date.now()) { if (t) remoteSessions.delete(t); return false; }
+  return true;
+}
+const call = (name, ...args) => ipcHandlers[name]({ remote: true }, ...args);
+const notifyDesktop = () => { if (win && !win.isDestroyed()) win.webContents.send('remote:changed'); };
+
+const STATIC = {
+  '/': ['remote.html', 'text/html; charset=utf-8'],
+  '/match.js': ['match.js', 'application/javascript; charset=utf-8'],
+};
+
+async function handleRemote(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  let ip = req.socket.remoteAddress || '';
+  // por el túnel todo llega desde 127.0.0.1: la IP real del celular viene en la cabecera de Cloudflare
+  if (/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(ip) && req.headers['cf-connecting-ip']) ip = String(req.headers['cf-connecting-ip']);
+  try {
+    if (req.method === 'GET' && STATIC[p]) {
+      const [file, type] = STATIC[p];
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'renderer', file)));
+    }
+    if (p === '/api/login' && req.method === 'POST') {
+      const f = loginFails.get(ip);
+      if (f && f.lockedUntil > Date.now()) return sendJson(res, 429, { error: 'Demasiados intentos. Espera unos minutos.' });
+      const { password } = await readBody(req, 4096);
+      if (!checkPass(password, readSettings().remote?.passHash)) {
+        const n = (f && f.until > Date.now() ? f.n : 0) + 1; // intentos fallidos en los últimos 15 min
+        loginFails.set(ip, { n: n >= 5 ? 0 : n, until: Date.now() + 15 * 60000, lockedUntil: n >= 5 ? Date.now() + 10 * 60000 : 0 });
+        log('WARN', `remoto: clave incorrecta desde ${ip}`);
+        return sendJson(res, 401, { error: 'Clave incorrecta' });
+      }
+      loginFails.delete(ip);
+      const token = crypto.randomBytes(32).toString('hex');
+      remoteSessions.set(token, Date.now() + 7 * 864e5);
+      log('INFO', `remoto: sesión iniciada desde ${ip}`);
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': `opl_t=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800` });
+    }
+    if (!p.startsWith('/api/')) { res.writeHead(404); return res.end(); }
+    if (!authed(req)) return sendJson(res, 401, { error: 'login' });
+    if (req.method === 'POST' && req.headers['x-opl'] !== '1') return sendJson(res, 403, { error: 'origen' });
+
+    const st = readSettings();
+    if (p === '/api/logout') { remoteSessions.delete(cookieToken(req)); return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'opl_t=; Path=/; Max-Age=0' }); }
+    if (p === '/api/state') {
+      const usb = await call('usb:info', st.oplRoot);
+      return sendJson(res, 200, { oplRoot: st.oplRoot, libraryDir: st.libraryDir, usb, transferring, job: { running: remoteJob.running, client: remoteJob.client, count: remoteJob.items.length } });
+    }
+    if (p === '/api/library') {
+      const lib = await call('library:scan', st.libraryDir);
+      if (lib.error) return sendJson(res, 200, lib);
+      const custom = new Set(Object.keys(customCoverList()));
+      const bad = new Set(st.badGames || []);
+      const items = lib.items.map((it) => ({
+        path: it.path, name: it.name, id: it.id, size: it.size, platform: it.platform, dvd: it.dvd, supported: it.supported, problem: it.problem,
+        bad: bad.has(it.path), cover: it.id ? (custom.has(fileCoverKey(it.path)) ? fileCoverKey(it.path) : it.id) : null,
+      }));
+      return sendJson(res, 200, { items });
+    }
+    if (p.startsWith('/api/cover/')) {
+      const key = decodeURIComponent(p.slice(11));
+      if (!/^(f_[0-9a-f]+|S[A-Z]{3}_\d{3}\.\d{2})$/i.test(key)) { res.writeHead(404); return res.end(); }
+      const buf = await coverData(key);
+      if (!buf) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+      return res.end(oplCoverJpeg(buf));
+    }
+    if (p === '/api/drives') return sendJson(res, 200, { drives: await call('drives:list') });
+    if (p === '/api/usb' && req.method === 'POST') {
+      const { root } = await readBody(req);
+      const drives = await call('drives:list');
+      if (!drives.some((d) => d.root === root)) return sendJson(res, 400, { error: 'Ese pendrive no está conectado' });
+      writeJson(settingsFile(), { ...st, oplRoot: root });
+      notifyDesktop();
+      return sendJson(res, 200, { ok: true });
+    }
+    if (p === '/api/disks') return sendJson(res, 200, await call('disks:list'));
+    if (p === '/api/format' && req.method === 'POST') {
+      const { number, size, label } = await readBody(req);
+      const r = await call('disks:format', Number(number), Number(size), String(label || 'PS2'));
+      if (r.ok) { writeJson(settingsFile(), { ...readSettings(), oplRoot: r.root }); notifyDesktop(); }
+      return sendJson(res, 200, r);
+    }
+    if (p === '/api/transfer' && req.method === 'POST') {
+      if (transferring || remoteJob.running) return sendJson(res, 409, { error: 'Ya hay una copia en curso' });
+      const { paths, client } = await readBody(req);
+      const lib = await call('library:scan', st.libraryDir);
+      const wanted = new Set(paths || []);
+      const items = (lib.items || []).filter((i) => wanted.has(i.path) && i.supported && i.id);
+      if (!items.length) return sendJson(res, 400, { error: 'No hay juegos válidos marcados' });
+      Object.assign(remoteJob, { running: true, results: null, error: null, client: String(client || '').slice(0, 60), items, startedAt: Date.now() });
+      remoteLive.progress = null;
+      call('transfer:start', items, st.oplRoot, { downloadCovers: st.downloadCovers !== false }).then(async (r) => {
+        remoteJob.running = false;
+        if (r.error) { remoteJob.error = r.error; return; }
+        remoteJob.results = r.results;
+        const done = items.filter((_, i) => r.results[i] && r.results[i].status === 'ok');
+        if (done.length) {
+          await call('orders:save', {
+            id: `p${Date.now()}`, date: new Date().toISOString(), usb: st.oplRoot, client: remoteJob.client || 'Sin nombre (celular)',
+            games: done.map((g) => ({ name: cleanName(g.name), id: g.id, size: g.size, platform: g.platform })), bytes: done.reduce((a, g) => a + g.size, 0),
+          });
+        }
+        notifyDesktop();
+      }).catch((e) => { remoteJob.running = false; remoteJob.error = e.message; });
+      log('INFO', `remoto: copia iniciada (${items.length} juegos) → ${st.oplRoot}`);
+      return sendJson(res, 200, { ok: true, count: items.length });
+    }
+    if (p === '/api/progress') {
+      return sendJson(res, 200, {
+        running: remoteJob.running || transferring, progress: remoteLive.progress, results: remoteJob.results, error: remoteJob.error,
+        client: remoteJob.client, items: remoteJob.items.map((i) => ({ name: cleanName(i.name), size: i.size, platform: i.platform })),
+      });
+    }
+    if (p === '/api/cancel' && req.method === 'POST') { await call('transfer:cancel'); return sendJson(res, 200, { ok: true }); }
+    if (p === '/api/usb-delete' && req.method === 'POST') {
+      const { file, dir } = await readBody(req);
+      if (!['DVD', 'CD', 'POPS'].includes(dir) || /[\\/]/.test(file || '')) return sendJson(res, 400, { error: 'archivo inválido' });
+      const target = path.join(st.oplRoot, dir, file);
+      if (!fs.existsSync(target)) return sendJson(res, 404, { error: 'no existe' });
+      await fsp.unlink(target);
+      try { await fsp.unlink(path.join(st.oplRoot, dir, 'games.bin')); } catch {}
+      notifyDesktop();
+      return sendJson(res, 200, { ok: true });
+    }
+    return sendJson(res, 404, { error: 'no existe' });
+  } catch (err) {
+    log('ERROR', 'remoto', err);
+    return sendJson(res, 500, { error: 'Error en el PC: ' + err.message });
+  }
+}
+
+function startRemote() {
+  const st = readSettings();
+  const r = st.remote || {};
+  stopRemote();
+  if (!r.enabled || !r.passHash) return { ok: false };
+  const port = Number(r.port) || 8765;
+  remoteServer = http.createServer((req, res) => { handleRemote(req, res); });
+  remoteServer.on('error', (e) => { log('ERROR', 'remoto: servidor', e); remoteServer = null; });
+  remoteServer.listen(port, '0.0.0.0');
+  if (r.keepAwake !== false) remoteBlocker = powerSaveBlocker.start('prevent-app-suspension');
+  log('INFO', `remoto: escuchando en el puerto ${port}`);
+  if (r.tunnel) startTunnel(port);
+  return { ok: true, port };
+}
+function stopRemote() {
+  if (remoteServer) { try { remoteServer.close(); } catch {} remoteServer = null; }
+  if (remoteBlocker !== null) { try { powerSaveBlocker.stop(remoteBlocker); } catch {} remoteBlocker = null; }
+  stopTunnel();
+}
+
+// ---- túnel de Cloudflare (acceso desde internet, sin abrir puertos del router) ----
+let tunnelProc = null, tunnelUrl = '', tunnelState = 'apagado';
+const cloudflaredPath = () => path.join(app.getPath('userData'), 'bin', 'cloudflared.exe');
+async function ensureCloudflared() {
+  const f = cloudflaredPath();
+  if (fs.existsSync(f) && fs.statSync(f).size > 5e6) return f;
+  tunnelState = 'descargando cloudflared…';
+  const res = await net.fetch('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe');
+  if (!res.ok) throw new Error(`No pude descargar cloudflared (HTTP ${res.status})`);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f + '.tmp', Buffer.from(await res.arrayBuffer()));
+  fs.renameSync(f + '.tmp', f);
+  return f;
+}
+async function startTunnel(port) {
+  if (process.platform !== 'win32') { tunnelState = 'solo en Windows'; return; }
+  stopTunnel();
+  try {
+    const exe = await ensureCloudflared();
+    tunnelState = 'conectando…';
+    tunnelProc = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true });
+    const onData = (d) => {
+      const m = String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+      if (m && m[0] !== tunnelUrl) { tunnelUrl = m[0]; tunnelState = 'activo'; log('INFO', `remoto: túnel ${tunnelUrl}`); if (win && !win.isDestroyed()) win.webContents.send('remote:tunnel', tunnelUrl); }
+    };
+    tunnelProc.stdout.on('data', onData);
+    tunnelProc.stderr.on('data', onData);
+    tunnelProc.on('exit', () => { tunnelProc = null; if (tunnelState === 'activo' || tunnelState === 'conectando…') tunnelState = 'se cortó'; });
+  } catch (err) {
+    tunnelState = 'error: ' + err.message;
+    log('ERROR', 'remoto: túnel', err);
+  }
+}
+function stopTunnel() {
+  if (tunnelProc) { try { tunnelProc.kill(); } catch {} tunnelProc = null; }
+  tunnelUrl = ''; tunnelState = 'apagado';
+}
+app.on('will-quit', () => stopRemote());
+app.whenReady().then(() => { try { startRemote(); } catch (e) { log('ERROR', 'remoto: inicio', e); } });
+
+ipcMain.handle('remote:status', () => {
+  const r = readSettings().remote || {};
+  const port = Number(r.port) || 8765;
+  return { enabled: !!r.enabled, hasPass: !!r.passHash, port, running: !!remoteServer, urls: lanUrls(port), tunnel: !!r.tunnel, tunnelUrl, tunnelState, keepAwake: r.keepAwake !== false, startWithWindows: !!r.startWithWindows };
+});
+ipcMain.handle('remote:set', async (_e, opts) => {
+  const st = readSettings();
+  const r = { ...(st.remote || {}) };
+  if (opts.password) {
+    if (String(opts.password).length < 6) return { error: 'La clave debe tener al menos 6 caracteres.' };
+    r.passHash = hashPass(opts.password);
+    remoteSessions.clear(); // cambia la clave: se cierran las sesiones abiertas
+  }
+  for (const k of ['enabled', 'tunnel', 'keepAwake']) if (k in opts) r[k] = !!opts[k];
+  if ('port' in opts) r.port = Math.min(65000, Math.max(1024, Number(opts.port) || 8765));
+  if (r.enabled && !r.passHash) return { error: 'Primero pon una clave.' };
+  if ('startWithWindows' in opts) {
+    r.startWithWindows = !!opts.startWithWindows;
+    const useTask = await taskExists();
+    app.setLoginItemSettings(useTask
+      ? { openAtLogin: r.startWithWindows, path: path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), args: ['/run', '/tn', ADMIN_TASK] }
+      : { openAtLogin: r.startWithWindows, path: process.execPath, args: [] });
+  }
+  writeJson(settingsFile(), { ...st, remote: r });
+  startRemote();
   return { ok: true };
 });

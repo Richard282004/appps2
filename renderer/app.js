@@ -1055,6 +1055,7 @@ $('settingsBtn').onclick = async () => {
   $('setMsg').textContent = '';
   kitRender();
   adminRender();
+  remoteRender();
   $('settingsModal').classList.remove('hidden');
 };
 async function kitRender() {
@@ -1093,6 +1094,39 @@ $('admBtn').onclick = async () => {
   await adminRender();
 };
 $('admNow').onclick = async () => { const r = await window.api.adminRelaunch(); if (r && r.error) $('setMsg').textContent = r.error; };
+
+// ---------- control desde el celular ----------
+async function remoteRender() {
+  const r = await window.api.remoteStatus().catch(() => null);
+  if (!r) return;
+  $('remOn').checked = r.enabled; $('remTunnel').checked = r.tunnel; $('remAwake').checked = r.keepAwake; $('remBoot').checked = r.startWithWindows;
+  $('remState').innerHTML = !r.hasPass ? 'Primero pon una clave' : r.running ? `<span style="color:var(--ok)">✓ Activo</span> en el puerto ${r.port}` : 'Apagado';
+  $('remLan').textContent = r.running ? (r.urls[0] || 'sin red') : '—';
+  $('remUrl').textContent = r.running && r.tunnel ? (r.tunnelUrl || r.tunnelState) : '—';
+}
+async function remoteSet(o) {
+  const r = await window.api.remoteSet(o);
+  if (r.error) { $('setMsg').textContent = r.error; }
+  await remoteRender();
+  if (o.tunnel) setTimeout(remoteRender, 4000), setTimeout(remoteRender, 12000);
+}
+$('remPassBtn').onclick = async () => {
+  const p = $('remPass').value;
+  if (p.length < 6) { $('setMsg').textContent = 'La clave debe tener al menos 6 caracteres.'; return; }
+  await remoteSet({ password: p }); $('remPass').value = ''; $('setMsg').textContent = 'Clave guardada.';
+};
+$('remOn').onchange = () => remoteSet({ enabled: $('remOn').checked });
+$('remTunnel').onchange = () => remoteSet({ tunnel: $('remTunnel').checked });
+$('remAwake').onchange = () => remoteSet({ keepAwake: $('remAwake').checked });
+$('remBoot').onchange = () => remoteSet({ startWithWindows: $('remBoot').checked });
+$('remCopy').onclick = () => { const t = $('remUrl').textContent; if (t.startsWith('http')) { navigator.clipboard.writeText(t); toast('Link copiado', 'ok'); } else { const l = $('remLan').textContent; if (l.startsWith('http')) { navigator.clipboard.writeText(l); toast('Link de la red WiFi copiado', 'ok'); } } };
+window.api.onRemoteTunnel(() => { if (!$('settingsModal').classList.contains('hidden')) remoteRender(); });
+window.api.onRemoteChanged(async () => {
+  // el celular cambió el pendrive o terminó una copia: refrescar con la config nueva
+  const fresh = await window.api.getSettings();
+  settings.oplRoot = fresh.oplRoot;
+  if (typeof loadAll === 'function') loadAll();
+});
 
 // ---------- pack regalo PS1 ----------
 let kitOk = false;

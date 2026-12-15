@@ -1,6 +1,6 @@
 {
-  "version": "1.19.0",
-  "file": "app-1.19.0.asar",
-  "sha256": "9d4ec1bee73305fda0b9a04ae08276d7d86cd16a5d1811c6bb39a448cf6fc909",
-  "notes": "Opción para abrir siempre como administrador sin que Windows pregunte"
+  "version": "1.20.0",
+  "file": "app-1.20.0.asar",
+  "sha256": "bad28f1dd50c24c18c04c2848c28961613e5491403a4fc6354f58e47de533708",
+  "notes": "Control desde el celular: maneja la app desde una página web con clave (ver y marcar juegos, elegir pendrive, formatear, pasar juegos con progreso en vivo, resumen para WhatsApp). Acceso por WiFi o desde cualquier lugar con túnel de Cloudflare."
 }

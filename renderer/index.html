@@ -141,6 +141,18 @@
         </div>
         <p class="hint">Windows pide permiso una sola vez. Después, el acceso directo del escritorio abre la app como administrador sin preguntar, y formatear tampoco pide permiso. Ojo: con la app como administrador, Windows no deja arrastrar archivos desde el Explorador (usa los botones para subir).</p>
       </div>
+      <div class="card" id="remCard">
+        <h3>Control desde el celular</h3>
+        <label class="check"><input type="checkbox" id="remOn" /> Activar la página web para manejar la app desde el celular</label>
+        <div class="row"><input type="password" id="remPass" placeholder="Clave (mín. 6)" autocomplete="new-password" /><button class="ghost" id="remPassBtn">Guardar clave</button></div>
+        <div class="kv small"><span id="remState">—</span></div>
+        <div class="kv small"><span>En tu WiFi</span><b id="remLan" style="user-select:all">—</b></div>
+        <label class="check"><input type="checkbox" id="remTunnel" /> Acceso desde cualquier lugar (túnel de Cloudflare, gratis)</label>
+        <div class="row"><b id="remUrl" style="user-select:all;word-break:break-all;flex:1">—</b><button class="ghost" id="remCopy">Copiar link</button></div>
+        <label class="check"><input type="checkbox" id="remAwake" /> No dejar que el PC se suspenda mientras esté activo</label>
+        <label class="check"><input type="checkbox" id="remBoot" /> Abrir la app sola al prender el PC</label>
+        <p class="hint">Abre el link en el celular y entra con la clave. El link del túnel cambia cada vez que se reinicia la app: cópialo de aquí. El PC puede apagar la pantalla, pero no suspenderse.</p>
+      </div>
       <div class="card">
         <h3>PS1 · Kit de POPStarter</h3>
         <div class="kv small"><span id="kitPath">Sin configurar</span></div>

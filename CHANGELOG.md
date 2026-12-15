@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.20.0
+- Control desde el celular: la app levanta su propia página web con clave (⚙ → Control desde el celular). Desde el teléfono se ven los juegos con carátula, se buscan y marcan, se pega la lista del cliente, se elige el pendrive, se formatea, se pasan los juegos con el progreso en vivo y se copia el resumen para WhatsApp. El pedido queda guardado en el PC.
+- Acceso desde cualquier lugar con el túnel gratis de Cloudflare (sin abrir puertos del router), o desde la misma WiFi.
+- Mientras el control esté activo el PC no se suspende. Opción para que la app parta sola al prender el PC.
+- Seguridad: clave guardada cifrada, bloqueo de 10 min tras 5 intentos fallidos, sesiones de 7 días.
+
 ## 1.19.0
 - Opción "Abrir siempre como administrador" en ⚙: crea una tarea de Windows con privilegios altos y cambia el acceso directo del escritorio para que abra la app como administrador sin preguntar. Windows pide permiso una sola vez.
 - Con la app como administrador, formatear un pendrive ya no muestra el aviso de Windows.
