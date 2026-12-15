@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('api', {
   adminRelaunch: () => ipcRenderer.invoke('admin:relaunch'),
   remoteStatus: () => ipcRenderer.invoke('remote:status'),
   remoteSet: (o) => ipcRenderer.invoke('remote:set', o),
+  remoteRetry: () => ipcRenderer.invoke('remote:retry'),
   onRemoteChanged: (cb) => ipcRenderer.on('remote:changed', () => cb()),
   onAutoUpdate: (cb) => ipcRenderer.on('update:auto', (_e, d) => cb(d)),
   onRemoteTransfer: (cb) => ipcRenderer.on('remote:transfer', (_e, d) => cb(d)),

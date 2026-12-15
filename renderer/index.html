@@ -128,48 +128,107 @@
   </div>
 
   <div class="overlay hidden" id="settingsModal">
-    <div class="modal">
-      <h2>Configuración</h2>
-      <label class="check"><input type="checkbox" id="optAuto" /> Actualizar automáticamente al abrir la app</label>
-      <div class="kv"><span>Versión instalada</span><b id="verText">—</b></div>
-      <div class="card">
-        <h3>Administrador</h3>
-        <div class="kv small"><span id="admState">—</span></div>
-        <div class="row">
-          <button class="ghost" id="admBtn">Abrir siempre como administrador</button>
-          <button class="ghost hidden" id="admNow">Reabrir como administrador</button>
+    <div class="modal settings">
+      <nav class="set-nav" id="setNav">
+        <h2>Configuración</h2>
+        <button class="on" data-p="pGeneral"><span>⚙</span>General</button>
+        <button data-p="pCel"><span>📱</span>Celular<i class="dot" id="navCelDot"></i></button>
+        <button data-p="pAdmin"><span>🛡</span>Administrador<i class="dot" id="navAdmDot"></i></button>
+        <button data-p="pPs1"><span>🎮</span>PS1</button>
+        <button data-p="pHelp"><span>🧰</span>Avanzado</button>
+        <div class="set-ver">OPL Transfer <b id="verText">—</b></div>
+      </nav>
+      <div class="set-body">
+        <section class="set-page" id="pGeneral">
+          <h3>General</h3>
+          <div class="set-row">
+            <div><b>Actualizar automáticamente</b><small>Revisa al abrir y cada 30 min. Se descarga y se reinicia sola cuando no está copiando.</small></div>
+            <label class="switch"><input type="checkbox" id="optAuto" /><span></span></label>
+          </div>
+          <div class="set-row">
+            <div><b>Actualizaciones</b><small>Versión instalada: <span id="verText2">—</span></small></div>
+            <button class="ghost" id="checkUpdBtn">Buscar ahora</button>
+          </div>
+          <div class="set-row">
+            <div><b>OPL Manager</b><small>Programa que se abre con el botón "Abrir OPL Manager".</small></div>
+            <button class="ghost" id="oplExeBtn2">Elegir ruta…</button>
+          </div>
+        </section>
+
+        <section class="set-page hidden" id="pCel">
+          <h3>Control desde el celular</h3>
+          <div class="set-row">
+            <div><b>Página web para el celular</b><small id="remState">—</small></div>
+            <label class="switch"><input type="checkbox" id="remOn" /><span></span></label>
+          </div>
+          <div class="set-row">
+            <div><b>Clave</b><small>Solo números, de 6 a 12 dígitos.</small></div>
+            <div class="inline"><input type="password" id="remPass" placeholder="Nueva clave" inputmode="numeric" maxlength="12" autocomplete="new-password" /><button class="ghost" id="remPassBtn">Guardar</button></div>
+          </div>
+          <div class="set-link">
+            <small>En tu WiFi</small>
+            <div class="inline"><code id="remLan">—</code><button class="ghost" id="remCopyLan">Copiar</button></div>
+          </div>
+          <div class="set-row">
+            <div><b>Acceso desde cualquier lugar</b><small>Túnel gratis de Cloudflare. El link se mantiene aunque la app se actualice.</small></div>
+            <label class="switch"><input type="checkbox" id="remTunnel" /><span></span></label>
+          </div>
+          <div class="set-link">
+            <small>Desde cualquier lugar</small>
+            <div class="inline"><code id="remUrl">—</code><button class="ghost" id="remCopy">Copiar</button><button class="ghost" id="remRetry" title="Reconectar">⟳</button></div>
+            <small class="err" id="remDetail"></small>
+          </div>
+          <div class="set-row">
+            <div><b>No suspender el PC</b><small>La pantalla se puede apagar, pero el PC sigue atento al celular.</small></div>
+            <label class="switch"><input type="checkbox" id="remAwake" /><span></span></label>
+          </div>
+          <div class="set-row">
+            <div><b>Abrir sola al prender el PC</b><small>Parte como administrador si ese modo está activo.</small></div>
+            <label class="switch"><input type="checkbox" id="remBoot" /><span></span></label>
+          </div>
+        </section>
+
+        <section class="set-page hidden" id="pAdmin">
+          <h3>Administrador</h3>
+          <div class="status-box" id="admBox"><span id="admState">—</span></div>
+          <div class="set-row">
+            <div><b>Abrir siempre como administrador</b><small>Windows pide permiso una sola vez. Después formatear (desde el PC o el celular) no pregunta nada.</small></div>
+            <button class="ghost" id="admBtn">Activar</button>
+          </div>
+          <div class="set-row hidden" id="admNowRow">
+            <div><b>Ahora no está como administrador</b><small>Reabre la app con permisos, sin aviso.</small></div>
+            <button class="ghost" id="admNow">Reabrir</button>
+          </div>
+          <p class="hint">Con la app como administrador, Windows no deja arrastrar archivos desde el Explorador: usa los botones para subir.</p>
+        </section>
+
+        <section class="set-page hidden" id="pPs1">
+          <h3>PS1 · Kit de POPStarter</h3>
+          <div class="status-box"><span id="kitState"></span></div>
+          <div class="set-row">
+            <div><b>Carpeta del kit</b><small id="kitPath">Sin configurar</small></div>
+            <button class="ghost" id="kitBtn">Elegir…</button>
+          </div>
+          <p class="hint">Para PS1 en pendrive <b>exFAT</b>, la memory card de la consola debe tener los .IRX del kit (carpetas POPSTARTER y SYS-CONF). En FAT32 funciona sin eso.</p>
+        </section>
+
+        <section class="set-page hidden" id="pHelp">
+          <h3>Avanzado</h3>
+          <div class="set-row">
+            <div><b>Registro de errores</b><small>Abre la carpeta con el registro, útil si algo falla.</small></div>
+            <button class="ghost" id="logsBtn">Abrir</button>
+          </div>
+          <div class="set-row">
+            <div><b>Volver a la versión original</b><small>Borra las actualizaciones descargadas y reinicia.</small></div>
+            <button class="ghost" id="resetUpdBtn">Restaurar</button>
+          </div>
+        </section>
+
+        <div class="set-foot">
+          <div class="msg" id="setMsg"></div>
+          <button class="primary" id="settingsClose">Listo</button>
         </div>
-        <p class="hint">Windows pide permiso una sola vez. Después, el acceso directo del escritorio abre la app como administrador sin preguntar, y formatear tampoco pide permiso. Ojo: con la app como administrador, Windows no deja arrastrar archivos desde el Explorador (usa los botones para subir).</p>
       </div>
-      <div class="card" id="remCard">
-        <h3>Control desde el celular</h3>
-        <label class="check"><input type="checkbox" id="remOn" /> Activar la página web para manejar la app desde el celular</label>
-        <div class="row"><input type="password" id="remPass" placeholder="Clave numérica (mín. 6 números)" inputmode="numeric" maxlength="12" autocomplete="new-password" /><button class="ghost" id="remPassBtn">Guardar clave</button></div>
-        <div class="kv small"><span id="remState">—</span></div>
-        <div class="kv small"><span>En tu WiFi</span><b id="remLan" style="user-select:all">—</b></div>
-        <label class="check"><input type="checkbox" id="remTunnel" /> Acceso desde cualquier lugar (túnel de Cloudflare, gratis)</label>
-        <div class="row"><b id="remUrl" style="user-select:all;word-break:break-all;flex:1">—</b><button class="ghost" id="remCopy">Copiar link</button></div>
-        <label class="check"><input type="checkbox" id="remAwake" /> No dejar que el PC se suspenda mientras esté activo</label>
-        <label class="check"><input type="checkbox" id="remBoot" /> Abrir la app sola al prender el PC</label>
-        <p class="hint">Abre el link en el celular y entra con la clave. El link del túnel cambia cada vez que se reinicia la app: cópialo de aquí. El PC puede apagar la pantalla, pero no suspenderse.</p>
-      </div>
-      <div class="card">
-        <h3>PS1 · Kit de POPStarter</h3>
-        <div class="kv small"><span id="kitPath">Sin configurar</span></div>
-        <div class="kv small"><span id="kitState"></span></div>
-        <div class="row"><button class="ghost" id="kitBtn">Elegir carpeta del kit…</button></div>
-        <p class="hint">Para PS1 en pendrive <b>exFAT</b>, la memory card de la consola debe tener los .IRX del kit (carpetas POPSTARTER y SYS-CONF). En FAT32 funciona sin eso.</p>
-      </div>
-      <div class="row">
-        <button class="ghost" id="checkUpdBtn">Buscar actualizaciones</button>
-        <button class="ghost" id="oplExeBtn2">Ruta de OPL Manager</button>
-      </div>
-      <div class="row">
-        <button class="link" id="logsBtn">Abrir registro de errores</button>
-        <button class="link" id="resetUpdBtn">Volver a la versión original</button>
-      </div>
-      <div class="msg" id="setMsg"></div>
-      <div class="row end"><button class="primary" id="settingsClose">Cerrar</button></div>
     </div>
   </div>
 

@@ -1269,7 +1269,11 @@ let adminCache = null;
 function isAdmin() {
   if (process.platform !== 'win32') return Promise.resolve(false);
   if (adminCache !== null) return Promise.resolve(adminCache);
-  return new Promise((resolve) => execFile('net', ['session'], { windowsHide: true }, (err) => resolve((adminCache = !err))));
+  // "net session" falla si el servicio Servidor de Windows está apagado, aunque seas administrador:
+  // se pregunta directo a Windows si este proceso tiene el token elevado
+  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-Command',
+    '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'],
+  { windowsHide: true, timeout: 15000 }, (err, out) => resolve((adminCache = !err && /True/i.test(out || '')))));
 }
 // configuración automática al abrir:
 // - como administrador: instala/actualiza el formateador sin avisos
@@ -1371,7 +1375,7 @@ function makeShortcut(target, args) {
   return ps(cmd);
 }
 
-ipcMain.handle('admin:status', async () => ({ isAdmin: await isAdmin(), task: await taskExists(), platform: process.platform }));
+ipcMain.handle('admin:status', async () => ({ isAdmin: await isAdmin(), task: await taskExists(), formatter: await formatTaskExists(), platform: process.platform }));
 
 ipcMain.handle('admin:enable', async () => {
   if (process.platform !== 'win32') return { error: 'Solo funciona en Windows.' };
@@ -1647,7 +1651,17 @@ async function ensureCloudflared() {
 }
 const tunnelFile = () => path.join(app.getPath('userData'), 'tunnel.json');
 const tunnelLog = () => path.join(app.getPath('userData'), 'cloudflared.log');
-let tunnelWatch = null, tunnelStarting = false;
+let tunnelWatch = null, tunnelStarting = false, tunnelDetail = '';
+// última línea de error de cloudflared, en palabras simples
+function tunnelError() {
+  let txt = '';
+  try { txt = fs.readFileSync(tunnelLog(), 'utf8'); } catch { return 'cloudflared no arrancó (¿lo bloqueó el antivirus?)'; }
+  const errs = txt.split(/\r?\n/).filter((l) => /\b(ERR|error|failed)\b/i.test(l));
+  const last = (errs[errs.length - 1] || '').replace(/^\S+\s+(ERR|INF|WRN)\s+/, '').slice(0, 220);
+  if (/429|Too Many Requests/i.test(last)) return 'Cloudflare dice que hay muchos intentos seguidos: se reintenta solo en unos minutos.';
+  if (/no such host|dial tcp|timeout|i\/o timeout/i.test(last)) return 'Sin conexión a Cloudflare (revisa internet o el firewall).';
+  return last || (txt.trim() ? 'cloudflared no entregó el link' : 'cloudflared no arrancó (¿lo bloqueó el antivirus?)');
+}
 function pidAlive(pid) { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
 function isCloudflared(pid) {
   return new Promise((resolve) => execFile('tasklist', ['/FI', `PID eq ${Number(pid)}`, '/FO', 'CSV', '/NH'], { windowsHide: true },
@@ -1667,9 +1681,9 @@ async function startTunnel(port) {
     } else {
       if (old.pid && pidAlive(old.pid) && (await isCloudflared(old.pid))) { try { process.kill(old.pid); } catch {} }
       const exe = await ensureCloudflared();
-      tunnelState = 'conectando…'; tunnelUrl = '';
+      tunnelState = 'conectando…'; tunnelUrl = ''; tunnelDetail = '';
       const fd = fs.openSync(tunnelLog(), 'w');
-      const proc = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
+      const proc = spawn(exe, ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', `http://127.0.0.1:${port}`], { detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
       proc.unref();
       fs.closeSync(fd);
       writeJson(tunnelFile(), { pid: proc.pid, port, url: '' });
@@ -1681,7 +1695,11 @@ async function startTunnel(port) {
         if (m) tunnelUrl = m[0];
         if (!pidAlive(proc.pid)) break;
       }
-      if (!tunnelUrl) { tunnelState = 'no se pudo conectar (se reintenta solo)'; log('WARN', 'remoto: túnel sin link'); }
+      if (!tunnelUrl) {
+        tunnelState = 'no se pudo conectar (se reintenta solo)';
+        tunnelDetail = tunnelError();
+        log('WARN', `remoto: túnel sin link: ${tunnelDetail}`);
+      }
       else { tunnelState = 'activo'; writeJson(tunnelFile(), { pid: proc.pid, port, url: tunnelUrl }); log('INFO', `remoto: túnel ${tunnelUrl}`); }
     }
     pushTunnel();
@@ -1714,13 +1732,20 @@ app.on('will-quit', () => stopRemote());
 ipcMain.handle('remote:status', () => {
   const r = readSettings().remote || {};
   const port = Number(r.port) || 8765;
-  return { enabled: !!r.enabled, hasPass: !!r.passHash, port, running: !!remoteServer, urls: lanUrls(port), tunnel: !!r.tunnel, tunnelUrl, tunnelState, keepAwake: r.keepAwake !== false, startWithWindows: !!r.startWithWindows };
+  return { enabled: !!r.enabled, hasPass: !!r.passHash, port, running: !!remoteServer, urls: lanUrls(port), tunnel: !!r.tunnel, tunnelUrl, tunnelState, tunnelDetail, keepAwake: r.keepAwake !== false, startWithWindows: !!r.startWithWindows };
+});
+ipcMain.handle('remote:retry', async () => {
+  const r = readSettings().remote || {};
+  if (!r.enabled || !r.tunnel) return { ok: false };
+  killTunnel();
+  await startTunnel(Number(r.port) || 8765);
+  return { ok: true, url: tunnelUrl };
 });
 ipcMain.handle('remote:set', async (_e, opts) => {
   const st = readSettings();
   const r = { ...(st.remote || {}) };
   if (opts.password) {
-    if (String(opts.password).length < 6) return { error: 'La clave debe tener al menos 6 caracteres.' };
+    if (!/^\d{6,12}$/.test(String(opts.password))) return { error: 'La clave debe ser solo números, de 6 a 12 dígitos.' };
     r.passHash = hashPass(opts.password);
     remoteSessions.clear(); // cambia la clave: se cierran las sesiones abiertas
   }

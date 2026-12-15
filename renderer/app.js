@@ -1080,7 +1080,8 @@ window.api.onAutoUpdate((d) => {
 $('updClose').onclick = () => $('updBanner').classList.add('hidden');
 $('settingsBtn').onclick = async () => {
   $('optAuto').checked = settings.autoUpdate !== false;
-  $('verText').textContent = await window.api.version();
+  setPage('pGeneral');
+  { const v = await window.api.version(); $('verText').textContent = v; $('verText2').textContent = v; }
   $('setMsg').textContent = '';
   kitRender();
   adminRender();
@@ -1110,9 +1111,11 @@ async function adminRender() {
   const st = await window.api.adminStatus().catch(() => null);
   if (!st || st.platform !== 'win32') { $('admState').textContent = 'Solo en Windows'; $('admBtn').disabled = true; return; }
   admTask = st.task;
-  $('admState').innerHTML = `${st.isAdmin ? '<span style="color:var(--ok)">✓ Ahora corre como administrador</span>' : 'Ahora corre sin permisos de administrador'}${st.task ? ' · acceso directo listo' : ''}`;
-  $('admBtn').textContent = st.task ? 'Quitar modo administrador' : 'Abrir siempre como administrador';
-  $('admNow').classList.toggle('hidden', !st.task || st.isAdmin);
+  $('admState').innerHTML = (st.isAdmin ? '<span style="color:var(--ok)">● La app está corriendo como administrador</span>' : '<span style="color:var(--warn)">● La app está corriendo sin permisos de administrador</span>') +
+    `<br><small style="color:var(--muted)">${st.task ? '✓ Acceso directo listo' : 'Modo administrador apagado'} · ${st.formatter ? '✓ Formateador sin avisos listo' : 'Formateador sin avisos: se instala solo al abrir como administrador'}</small>`;
+  $('admBtn').textContent = st.task ? 'Desactivar' : 'Activar';
+  $('admNowRow').classList.toggle('hidden', !st.task || st.isAdmin);
+  $('navAdmDot').className = 'dot ' + (st.isAdmin ? 'ok' : 'warn');
 }
 $('admBtn').onclick = async () => {
   $('admBtn').disabled = true;
@@ -1124,14 +1127,25 @@ $('admBtn').onclick = async () => {
 };
 $('admNow').onclick = async () => { const r = await window.api.adminRelaunch(); if (r && r.error) $('setMsg').textContent = r.error; };
 
+// ---------- configuración: secciones ----------
+function setPage(id) {
+  document.querySelectorAll('#setNav button[data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === id));
+  document.querySelectorAll('.set-page').forEach((p) => p.classList.toggle('hidden', p.id !== id));
+  $('setMsg').textContent = '';
+}
+$('setNav').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (b) setPage(b.dataset.p); });
+
 // ---------- control desde el celular ----------
 async function remoteRender() {
   const r = await window.api.remoteStatus().catch(() => null);
   if (!r) return;
   $('remOn').checked = r.enabled; $('remTunnel').checked = r.tunnel; $('remAwake').checked = r.keepAwake; $('remBoot').checked = r.startWithWindows;
-  $('remState').innerHTML = !r.hasPass ? 'Primero pon una clave' : r.running ? `<span style="color:var(--ok)">✓ Activo</span> en el puerto ${r.port}` : 'Apagado';
+  $('remState').innerHTML = !r.hasPass ? 'Primero guarda una clave' : r.running ? `<span style="color:var(--ok)">● Activa</span> en el puerto ${r.port}` : 'Apagada';
   $('remLan').textContent = r.running ? (r.urls[0] || 'sin red') : '—';
   $('remUrl').textContent = r.running && r.tunnel ? (r.tunnelUrl || r.tunnelState) : '—';
+  $('remDetail').textContent = r.running && r.tunnel && !r.tunnelUrl && r.tunnelDetail ? r.tunnelDetail : '';
+  $('remRetry').classList.toggle('hidden', !(r.running && r.tunnel));
+  $('navCelDot').className = 'dot ' + (r.running ? (r.tunnel && !r.tunnelUrl ? 'warn' : 'ok') : '');
 }
 async function remoteSet(o) {
   const r = await window.api.remoteSet(o);
@@ -1149,7 +1163,9 @@ $('remOn').onchange = () => remoteSet({ enabled: $('remOn').checked });
 $('remTunnel').onchange = () => remoteSet({ tunnel: $('remTunnel').checked });
 $('remAwake').onchange = () => remoteSet({ keepAwake: $('remAwake').checked });
 $('remBoot').onchange = () => remoteSet({ startWithWindows: $('remBoot').checked });
-$('remCopy').onclick = () => { const t = $('remUrl').textContent; if (t.startsWith('http')) { navigator.clipboard.writeText(t); toast('Link copiado', 'ok'); } else { const l = $('remLan').textContent; if (l.startsWith('http')) { navigator.clipboard.writeText(l); toast('Link de la red WiFi copiado', 'ok'); } } };
+$('remCopy').onclick = () => { const t = $('remUrl').textContent; if (t.startsWith('http')) { navigator.clipboard.writeText(t); toast('Link copiado', 'ok'); } };
+$('remCopyLan').onclick = () => { const l = $('remLan').textContent; if (l.startsWith('http')) { navigator.clipboard.writeText(l); toast('Link de la WiFi copiado', 'ok'); } };
+$('remRetry').onclick = async () => { $('remUrl').textContent = 'reconectando…'; $('remDetail').textContent = ''; await window.api.remoteRetry(); remoteRender(); setTimeout(remoteRender, 5000); setTimeout(remoteRender, 15000); };
 window.api.onRemoteTunnel(() => { if (!$('settingsModal').classList.contains('hidden')) remoteRender(); });
 window.api.onRemoteChanged(async () => {
   // el celular cambió el pendrive o terminó una copia: refrescar con la config nueva

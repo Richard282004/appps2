@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.22.0
+- Configuración rediseñada: menú lateral con secciones separadas (General, Celular, Administrador, PS1, Avanzado), interruptores en vez de casillas y el estado de cada cosa a la vista.
+- Arreglado: la app no detectaba bien cuando corría como administrador (en algunos PC decía "sin permisos" aunque los tuviera), por eso formatear seguía pidiendo permiso.
+- Túnel del celular más confiable (usa una conexión que no bloquean los routers), muestra por qué no conecta y tiene botón para reconectar.
+- La sección Administrador muestra si el formateador sin avisos está listo.
+
 ## 1.21.1
 - La clave del celular es numérica: en el teléfono aparece el teclado de números.
 - En iPhone la pantalla de entrada ya no se agranda ni se corre hacia el lado al tocar el campo de la clave.

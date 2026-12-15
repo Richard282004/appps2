@@ -1,6 +1,6 @@
 {
-  "version": "1.21.1",
-  "file": "app-1.21.1.asar",
-  "sha256": "62e603c08f26942d2a336606c48ae5c35855144f5ec516784c1f703cc9c48011",
-  "notes": "Clave numérica en el celular (teclado de números) y arreglo de la pantalla de entrada en iPhone."
+  "version": "1.22.0",
+  "file": "app-1.22.0.asar",
+  "sha256": "5e71d8b4b32931b46c67320c676c97ad1ba495c2d761fbce54a2326c24a99109",
+  "notes": "Configuración rediseñada por secciones, arreglo de la detección de administrador (formatear sin avisos) y túnel del celular más confiable."
 }
