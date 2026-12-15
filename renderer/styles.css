@@ -323,3 +323,9 @@ main { grid-template-columns: minmax(0, 1fr) clamp(260px, 28vw, 360px); }
   .set-nav h2, .set-ver { display: none; }
   .set-row { flex-wrap: wrap; }
 }
+
+.fmt-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fmt-mode { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); cursor: pointer; }
+.fmt-mode input { display: none; }
+.fmt-mode small { color: var(--muted); font-size: 12px; }
+.fmt-mode.on { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(61,123,253,.25); }

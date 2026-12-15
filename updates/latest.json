@@ -1,6 +1,6 @@
 {
-  "version": "1.22.2",
-  "file": "app-1.22.2.asar",
-  "sha256": "853c8cb97abb260894bceaeaa64b5f34021020a261c8b6c25acf1ae9ab7328c8",
-  "notes": "Arreglado: formatear como administrador no borraba nada y decía 'listo'. Ahora formatea de verdad y lo comprueba."
+  "version": "1.23.0",
+  "file": "app-1.23.0.asar",
+  "sha256": "5a4315acb63d11d1bf8a607ce47f590a7809f1a17c21219ffee2309e332c209a",
+  "notes": "Formateo 'Para PS2' (con carpetas de OPL) o 'En cero' (vacío, sin carpetas), en el PC y en el celular."
 }

@@ -322,16 +322,20 @@ async function openFormat() {
   };
 }
 $('drivesFormat').onclick = openFormat;
+const fmtMode = () => (document.querySelector('input[name="fmtMode"]:checked') || {}).value || 'ps2';
+$('fmtModes').addEventListener('change', () => document.querySelectorAll('.fmt-mode').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)));
 $('fmtLabel').oninput = () => { $('fmtLabel').value = $('fmtLabel').value.replace(/[^A-Za-z0-9 _-]/g, ''); fmtUpdate(); };
 $('fmtCancel').onclick = () => $('formatModal').classList.add('hidden');
 $('fmtGo').onclick = async () => {
   $('fmtGo').disabled = true; $('fmtCancel').disabled = true;
   $('fmtMsg').classList.remove('err');
-  $('fmtMsg').textContent = 'Acepta el aviso de Windows… formateando (puede tardar un poco).';
-  const r = await window.api.formatDisk(fmtDisk.number, fmtDisk.size, $('fmtLabel').value);
+  $('fmtMsg').textContent = 'Formateando… (si Windows pide permiso, acéptalo)';
+  const mode = fmtMode();
+  const r = await window.api.formatDisk(fmtDisk.number, fmtDisk.size, $('fmtLabel').value, mode);
   $('fmtCancel').disabled = false;
   if (r.error) { $('fmtMsg').textContent = r.error; $('fmtMsg').classList.add('err'); fmtUpdate(); return; }
   $('formatModal').classList.add('hidden');
+  if (mode === 'clean') { toast(`Pendrive ${r.root} formateado en cero (exFAT, sin carpetas)`, 'ok'); return; }
   toast(`Pendrive "${r.label}" listo en ${r.root} (exFAT + carpetas OPL)`, 'ok');
   await setUsbRoot(r.root);
 };

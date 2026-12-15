@@ -77,6 +77,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 let transferring = false;
+const cleanRoots = new Set(); // pendrives formateados "en cero": no crearles carpetas solos
 let relaunching = false;
 app.whenReady().then(async () => {
   // con "Abrir siempre como administrador" activo, si la app partió normal (al actualizarse, desde el menú
@@ -217,7 +218,8 @@ ipcMain.handle('library:scan', async (_e, libraryDir) => {
 
 ipcMain.handle('usb:info', async (_e, oplRoot) => {
   if (!oplRoot || !fs.existsSync(oplRoot)) return { error: `No encuentro el pendrive en ${oplRoot}` };
-  try { await prepareUsb(oplRoot); } catch {} // crea APPS, ART, CD, CFG... como OPL Manager
+  // crea APPS, ART, CD, CFG... como OPL Manager (salvo que se haya formateado en cero a propósito)
+  if (!cleanRoots.has(String(oplRoot).toUpperCase())) { try { await prepareUsb(oplRoot); } catch {} }
   const games = [];
   for (const sub of ['DVD', 'CD']) {
     const dir = path.join(oplRoot, sub);
@@ -314,6 +316,7 @@ ipcMain.handle('covers:download', async (_e, ids, oplRoot) => {
 
 ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
   if (transferring) return { error: 'Ya hay una copia en curso (puede ser una lanzada desde el celular). Espera a que termine.' };
+  cleanRoots.delete(String(oplRoot).toUpperCase()); // al pasar juegos sí se crean las carpetas
   cancelRequested = false;
   try { await prepareUsb(oplRoot); } catch {}
   const fsType = await getFileSystem(oplRoot);
@@ -573,27 +576,29 @@ ipcMain.handle('disks:list', async () => {
   try { return { disks: await listUsbDisks() }; } catch (err) { log('ERROR', 'disks:list', err); return { error: err.message }; }
 });
 
-ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
+// mode: 'ps2' = exFAT + carpetas de OPL · 'clean' = exFAT vacío, sin carpetas (formateo en cero)
+ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel, mode = 'ps2') => {
   if (transferring) return { error: 'Espera a que termine la copia.' };
   if (formatting) return { error: 'Ya se está formateando un pendrive.' };
   formatting = true;
   try {
-    let r = await formatDisk(_e, number, expectedSize, rawLabel);
+    let r = await formatDisk(_e, number, expectedSize, rawLabel, mode);
     if (r.error && _e && _e.remote) {
       // desde el celular el pendrive tiene que quedar listo sí o sí: si el formateo falló y sigue en exFAT, se vacía
       log('WARN', `formateo remoto falló (${r.error}); probando vaciarlo`);
       const disk = (await listUsbDisks().catch(() => [])).find((d) => d.number === number);
       if (disk) {
-        const q = await quickErase(disk).catch((e) => ({ error: e.message }));
+        const q = await quickErase(disk, mode).catch((e) => ({ error: e.message }));
         if (q.ok) r = { ...q, note: `No se pudo formatear (${r.error}), así que se vació: quedó igual de listo para OPL.` };
         else r = { error: `${r.error} · Tampoco se pudo vaciar: ${q.error}` };
       }
     }
-    log(r.error ? 'ERROR' : 'INFO', `resultado formateo: ${r.error || (r.erased ? 'vaciado ' : 'formateado ') + r.root}`);
+    if (!r.error) { r.mode = mode; if (r.root) { if (mode === 'clean') cleanRoots.add(r.root.toUpperCase()); else cleanRoots.delete(r.root.toUpperCase()); } }
+    log(r.error ? 'ERROR' : 'INFO', `resultado formateo (${mode}): ${r.error || (r.erased ? 'vaciado ' : 'formateado ') + r.root}`);
     return r;
   } finally { formatting = false; }
 });
-async function formatDisk(_e, number, expectedSize, rawLabel) {
+async function formatDisk(_e, number, expectedSize, rawLabel, mode = 'ps2') {
   const label = String(rawLabel || 'PS2').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 11) || 'PS2';
   try {
     // volver a comprobar que sigue siendo el mismo pendrive USB (nunca discos del sistema)
@@ -630,7 +635,7 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
       } else if (remote) {
         // desde el celular nadie puede aceptar el aviso de Windows: si ya es exFAT, se vacía (mismo resultado para OPL)
         try { fs.unlinkSync(script); } catch {}
-        return await quickErase(disk);
+        return await quickErase(disk, mode);
       } else {
         await ps(`$p = Start-Process -FilePath cmd.exe -ArgumentList '${inner.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`, 5 * 60 * 1000);
       }
@@ -664,8 +669,8 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
       log('ERROR', 'diskpart no borró el pendrive', dpLog);
       return { error: 'Windows no formateó el pendrive (siguen los juegos).' };
     }
-    for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
-    log('INFO', `pendrive listo en ${root}`);
+    if (mode !== 'clean') for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
+    log('INFO', `pendrive listo en ${root}${mode === 'clean' ? ' (en cero, sin carpetas)' : ''}`);
     return { ok: true, root, label };
   } catch (err) {
     log('ERROR', 'disks:format', err);
@@ -674,7 +679,7 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
 }
 
 // vaciar un pendrive que ya está en exFAT (sin permisos de administrador): borra todo y deja las carpetas de OPL
-async function quickErase(disk) {
+async function quickErase(disk, mode = 'ps2') {
   const fsOk = disk.fs.length === 1 && /exFAT/i.test(disk.fs[0]) && disk.letters.length === 1;
   if (!fsOk) return { error: 'Este pendrive no está en exFAT y para formatearlo hace falta el permiso de administrador. En el PC: ⚙ → "Abrir siempre como administrador".' };
   const root = `${disk.letters[0]}\\`;
@@ -686,7 +691,7 @@ async function quickErase(disk) {
     catch (e) { failed.push(`${name} (${e.code || e.message})`); }
   }
   if (failed.length) return { error: `No se pudo borrar: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}. ¿Hay algo abierto del pendrive en el PC?` };
-  for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
+  if (mode !== 'clean') for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
   return { ok: true, root, label: disk.labels[0] || '', erased: true };
 }
 
@@ -1586,9 +1591,9 @@ async function handleRemote(req, res) {
       return sendJson(res, 200, { lines: txt.trim().split('\n').slice(-40).map((l) => l.slice(0, 400)) });
     }
     if (p === '/api/format' && req.method === 'POST') {
-      const { number, size, label } = await readBody(req);
-      const r = await call('disks:format', Number(number), Number(size), String(label || 'PS2'));
-      if (r.ok) { writeJson(settingsFile(), { ...readSettings(), oplRoot: r.root }); notifyDesktop(); }
+      const { number, size, label, mode } = await readBody(req);
+      const r = await call('disks:format', Number(number), Number(size), String(label || 'PS2'), mode === 'clean' ? 'clean' : 'ps2');
+      if (r.ok && r.mode !== 'clean') { writeJson(settingsFile(), { ...readSettings(), oplRoot: r.root }); notifyDesktop(); }
       return sendJson(res, 200, r);
     }
     if (p === '/api/transfer' && req.method === 'POST') {

@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.23.0
+- Dos tipos de formateo, en el PC y en el celular: "Para PS2" (exFAT + carpetas de OPL, listo para pasar juegos) y "En cero" (exFAT vacío, sin carpetas).
+- Un pendrive formateado en cero no recibe carpetas solas; se crean recién cuando le pasas juegos.
+
 ## 1.22.2
 - Arreglado: con la app como administrador, formatear no hacía nada (diskpart no llegaba a correr por un error de comillas) y aun así decía "pendrive listo". Ahora diskpart corre directo.
 - Después de formatear se comprueba que el pendrive de verdad quedó vacío; si siguen los juegos avisa el error (y desde el celular lo vacía igual).

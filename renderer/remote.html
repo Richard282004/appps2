@@ -114,8 +114,12 @@ pre.wa { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--l
         <div class="list-usb" id="usbGames"></div>
       </div>
       <div class="card">
-        <h3>Formatear pendrive nuevo (exFAT)</h3>
-        <p class="muted">Borra todo, deja MBR + exFAT y crea las carpetas de OPL. Si la app del PC no está como administrador, Windows pedirá permiso en el PC.</p>
+        <h3>Formatear pendrive</h3>
+        <div class="chips" id="fmtModes" style="padding:0 0 10px">
+          <button class="chip on" data-m="ps2">🎮 Para PS2</button>
+          <button class="chip" data-m="clean">🧹 En cero</button>
+        </div>
+        <p class="muted" id="fmtModeTxt">Borra todo y deja exFAT con las carpetas de OPL, listo para pasar juegos.</p>
         <div id="disks" class="muted">—</div>
         <label class="f">Nombre (máx. 11) <input type="text" id="fmtLabel" maxlength="11" value="PS2"></label>
         <div class="row"><button class="btn" id="disksBtn">Buscar pendrives USB</button><button class="btn danger" id="fmtBtn" disabled>Formatear</button></div>
@@ -292,7 +296,13 @@ $('drives').addEventListener('click', async (e) => {
   toast(`Pendrive ${b.dataset.r} elegido`); await loadState(); loadDrives(); renderGames();
 });
 $('drivesBtn').onclick = loadDrives;
-let disks = [], fmtDisk = null;
+let disks = [], fmtDisk = null, fmtMode = 'ps2';
+$('fmtModes').addEventListener('click', (e) => {
+  const c = e.target.closest('.chip'); if (!c) return;
+  fmtMode = c.dataset.m;
+  document.querySelectorAll('#fmtModes .chip').forEach((x) => x.classList.toggle('on', x === c));
+  $('fmtModeTxt').textContent = fmtMode === 'clean' ? 'Borra todo y deja exFAT vacío, sin carpetas (en cero).' : 'Borra todo y deja exFAT con las carpetas de OPL, listo para pasar juegos.';
+});
 $('disksBtn').onclick = async () => {
   $('disks').textContent = 'Buscando…';
   const r = await api('/api/disks');
@@ -306,12 +316,13 @@ $('disks').addEventListener('click', (e) => {
   $('fmtBtn').disabled = false;
 });
 $('fmtBtn').onclick = async () => {
-  if (!fmtDisk || !confirm(`¿Borrar TODO lo que tiene ${fmtDisk.name} (${gb(fmtDisk.size)})?`)) return;
+  if (!fmtDisk || !confirm(`¿Borrar TODO lo que tiene ${fmtDisk.name} (${gb(fmtDisk.size)})?\n${fmtMode === 'clean' ? 'Queda en cero, sin carpetas.' : 'Queda listo para PS2.'}`)) return;
   $('fmtBtn').disabled = true; $('fmtBtn').textContent = 'Formateando…'; $('fmtMsg').textContent = 'Formateando… puede tardar hasta un minuto.'; $('fmtMsg').style.color = '';
-  const r = await api('/api/format', { number: fmtDisk.number, size: fmtDisk.size, label: $('fmtLabel').value }).catch((e) => ({ error: 'Se cortó la conexión con el PC: ' + e.message }));
+  const r = await api('/api/format', { number: fmtDisk.number, size: fmtDisk.size, label: $('fmtLabel').value, mode: fmtMode }).catch((e) => ({ error: 'Se cortó la conexión con el PC: ' + e.message }));
   $('fmtBtn').disabled = false; $('fmtBtn').textContent = 'Formatear';
   if (r.error) { $('fmtMsg').textContent = '✕ ' + r.error; $('fmtMsg').style.color = 'var(--bad)'; return toast('No se pudo formatear', true); }
-  $('fmtMsg').textContent = '✓ ' + (r.note || (r.erased ? `${r.root} quedó vacío con las carpetas OPL.` : `${r.root} formateado en exFAT con las carpetas OPL.`)); $('fmtMsg').style.color = 'var(--ok)';
+  const what = r.mode === 'clean' ? 'en cero, sin carpetas' : 'con las carpetas OPL';
+  $('fmtMsg').textContent = '✓ ' + (r.note || (r.erased ? `${r.root} quedó vacío ${what}.` : `${r.root} formateado en exFAT ${what}.`)); $('fmtMsg').style.color = 'var(--ok)';
   $('disksBtn').click();
   toast(r.erased ? `Listo: ${r.root} quedó vacío (exFAT) con las carpetas OPL` : `Listo: ${r.root} formateado en exFAT con carpetas OPL`); await loadState(); loadDrives();
 };

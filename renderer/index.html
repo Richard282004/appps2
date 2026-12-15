@@ -247,7 +247,11 @@
   <div class="overlay hidden" id="formatModal">
     <div class="modal">
       <h2>Formatear pendrive para PS2</h2>
-      <p class="hint">Deja el pendrive igual que con diskpart: lo limpia, crea una partición MBR, lo formatea en <b>exFAT</b> y crea las carpetas de OPL. Windows te va a pedir permiso de administrador.</p>
+      <div class="fmt-modes" id="fmtModes">
+        <label class="fmt-mode on"><input type="radio" name="fmtMode" value="ps2" checked /><b>🎮 Para PS2</b><small>exFAT + carpetas de OPL (DVD, CD, ART…). Listo para pasar juegos.</small></label>
+        <label class="fmt-mode"><input type="radio" name="fmtMode" value="clean" /><b>🧹 En cero</b><small>exFAT vacío, sin carpetas. Para entregar o usar en otra cosa.</small></label>
+      </div>
+      <p class="hint">Limpia el pendrive como diskpart: partición MBR y formato <b>exFAT</b>.</p>
       <div id="disksList" class="drives"><div class="empty">Buscando pendrives…</div></div>
       <label class="field">Nombre del pendrive (máx. 11 caracteres)
         <input id="fmtLabel" maxlength="11" value="PS2" />

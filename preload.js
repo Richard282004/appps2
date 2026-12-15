@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('api', {
   ordersDelete: (id) => ipcRenderer.invoke('orders:delete', id),
   ordersExport: () => ipcRenderer.invoke('orders:export'),
   listDisks: () => ipcRenderer.invoke('disks:list'),
-  formatDisk: (n, size, label) => ipcRenderer.invoke('disks:format', n, size, label),
+  formatDisk: (n, size, label, mode) => ipcRenderer.invoke('disks:format', n, size, label, mode),
   listDrives: () => ipcRenderer.invoke('drives:list'),
   openLogs: () => ipcRenderer.invoke('logs:open'),
   onProgress: (cb) => ipcRenderer.on('transfer:progress', (_e, d) => cb(d)),
