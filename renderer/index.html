@@ -133,6 +133,15 @@
       <label class="check"><input type="checkbox" id="optAuto" /> Actualizar automáticamente al abrir la app</label>
       <div class="kv"><span>Versión instalada</span><b id="verText">—</b></div>
       <div class="card">
+        <h3>Administrador</h3>
+        <div class="kv small"><span id="admState">—</span></div>
+        <div class="row">
+          <button class="ghost" id="admBtn">Abrir siempre como administrador</button>
+          <button class="ghost hidden" id="admNow">Reabrir como administrador</button>
+        </div>
+        <p class="hint">Windows pide permiso una sola vez. Después, el acceso directo del escritorio abre la app como administrador sin preguntar, y formatear tampoco pide permiso. Ojo: con la app como administrador, Windows no deja arrastrar archivos desde el Explorador (usa los botones para subir).</p>
+      </div>
+      <div class="card">
         <h3>PS1 · Kit de POPStarter</h3>
         <div class="kv small"><span id="kitPath">Sin configurar</span></div>
         <div class="kv small"><span id="kitState"></span></div>

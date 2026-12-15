@@ -572,7 +572,13 @@ ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
     // diskpart necesita permisos de administrador: Windows muestra el aviso UAC
     const inner = `/c diskpart /s "${script}" > "${out}" 2>&1`;
     try {
-      await ps(`$p = Start-Process -FilePath cmd.exe -ArgumentList '${inner.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`, 5 * 60 * 1000);
+      if (await isAdmin()) {
+        // la app ya corre como administrador: diskpart directo, sin aviso de Windows
+        await new Promise((resolve, reject) => execFile('cmd.exe', ['/c', `diskpart /s "${script}" > "${out}" 2>&1`],
+          { windowsHide: true, timeout: 5 * 60 * 1000 }, (err) => (err ? reject(err) : resolve())));
+      } else {
+        await ps(`$p = Start-Process -FilePath cmd.exe -ArgumentList '${inner.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`, 5 * 60 * 1000);
+      }
     } catch (err) {
       if (/cancel/i.test(err.message)) return { error: 'Cancelaste el permiso de administrador. No se tocó el pendrive.' };
       // diskpart a veces devuelve código ≠ 0 aunque formatee: se valida abajo
@@ -1118,3 +1124,79 @@ async function shrinkUsbCovers(root) {
     if (n) log('INFO', `${n} carátulas del pendrive achicadas a ${OPL_COVER_W}x${OPL_COVER_H}`);
   } catch {} finally { shrinking = false; }
 }
+
+// ---------- abrir siempre como administrador (sin aviso de Windows) ----------
+// Una tarea programada con "privilegios más altos" abre la app; el acceso directo del escritorio
+// lanza esa tarea. Windows pide permiso una sola vez: al crear la tarea.
+const ADMIN_TASK = 'OPL Transfer (administrador)';
+let adminCache = null;
+function isAdmin() {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  if (adminCache !== null) return Promise.resolve(adminCache);
+  return new Promise((resolve) => execFile('net', ['session'], { windowsHide: true }, (err) => resolve((adminCache = !err))));
+}
+function taskExists() {
+  return new Promise((resolve) => execFile('schtasks', ['/query', '/tn', ADMIN_TASK], { windowsHide: true }, (err) => resolve(!err)));
+}
+const psq = (v) => `'${String(v).replace(/'/g, "''")}'`;
+async function runElevatedScript(body) {
+  const file = path.join(app.getPath('temp'), `opl-admin-${Date.now()}.ps1`);
+  const done = file + '.ok';
+  fs.writeFileSync(file, `$ErrorActionPreference='Stop'\r\ntry {\r\n${body}\r\nSet-Content -Path ${psq(done)} -Value ok\r\n} catch { Set-Content -Path ${psq(done)} -Value $_.Exception.Message }\r\n`, 'utf8');
+  try {
+    await ps(`Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',${psq(`"${file}"`)}`, 120000);
+  } catch (err) {
+    if (/cancel/i.test(err.message)) throw new Error('Cancelaste el permiso de administrador.');
+    throw err;
+  } finally {
+    try { fs.unlinkSync(file); } catch {}
+  }
+  let res = '';
+  try { res = fs.readFileSync(done, 'utf8').trim(); fs.unlinkSync(done); } catch {}
+  if (res !== 'ok') throw new Error(res || 'Windows no confirmó el cambio.');
+}
+// acceso directo en el escritorio (lo crea el usuario normal, no el administrador)
+function makeShortcut(target, args) {
+  const lnk = path.join(app.getPath('desktop'), 'OPL Transfer.lnk');
+  const cmd = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${psq(lnk)}); $s.TargetPath=${psq(target)}; $s.Arguments=${psq(args)}; ` +
+    `$s.IconLocation=${psq(process.execPath + ',0')}; $s.WorkingDirectory=${psq(path.dirname(process.execPath))}; $s.WindowStyle=7; $s.Description='OPL Transfer'; $s.Save()`;
+  return ps(cmd);
+}
+
+ipcMain.handle('admin:status', async () => ({ isAdmin: await isAdmin(), task: await taskExists(), platform: process.platform }));
+
+ipcMain.handle('admin:enable', async () => {
+  if (process.platform !== 'win32') return { error: 'Solo funciona en Windows.' };
+  try {
+    await runElevatedScript([
+      `$a = New-ScheduledTaskAction -Execute ${psq(process.execPath)} -WorkingDirectory ${psq(path.dirname(process.execPath))}`,
+      `$p = New-ScheduledTaskPrincipal -UserId ${psq(`${process.env.USERDOMAIN}\\${process.env.USERNAME}`)} -LogonType Interactive -RunLevel Highest`,
+      `$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew`,
+      `Register-ScheduledTask -TaskName ${psq(ADMIN_TASK)} -Action $a -Principal $p -Settings $s -Force | Out-Null`,
+    ].join('\r\n'));
+    await makeShortcut(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), `/run /tn "${ADMIN_TASK}"`);
+    log('INFO', 'tarea de administrador creada');
+    return { ok: true };
+  } catch (err) {
+    log('ERROR', 'admin:enable', err);
+    return { error: err.message };
+  }
+});
+
+ipcMain.handle('admin:disable', async () => {
+  try {
+    await runElevatedScript(`Unregister-ScheduledTask -TaskName ${psq(ADMIN_TASK)} -Confirm:$false`);
+    await makeShortcut(process.execPath, '');
+    return { ok: true };
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+
+ipcMain.handle('admin:relaunch', async () => {
+  if (!(await taskExists())) return { error: 'Primero activa la opción.' };
+  // soltar el candado de "una sola ventana" antes, para que la nueva (administrador) pueda abrir
+  app.releaseSingleInstanceLock();
+  execFile('schtasks', ['/run', '/tn', ADMIN_TASK], { windowsHide: true }, () => setTimeout(() => app.exit(0), 500));
+  return { ok: true };
+});

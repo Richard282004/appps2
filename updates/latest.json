@@ -1,6 +1,6 @@
 {
-  "version": "1.18.0",
-  "file": "app-1.18.0.asar",
-  "sha256": "594837e8a9c0508636c905b149ab92cedab8b43a32e88928f70a6d52c4d81f3a",
-  "notes": "La app se adapta al tamaño de la ventana"
+  "version": "1.19.0",
+  "file": "app-1.19.0.asar",
+  "sha256": "9d4ec1bee73305fda0b9a04ae08276d7d86cd16a5d1811c6bb39a448cf6fc909",
+  "notes": "Opción para abrir siempre como administrador sin que Windows pregunte"
 }

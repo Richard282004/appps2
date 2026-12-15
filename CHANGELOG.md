@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.19.0
+- Opción "Abrir siempre como administrador" en ⚙: crea una tarea de Windows con privilegios altos y cambia el acceso directo del escritorio para que abra la app como administrador sin preguntar. Windows pide permiso una sola vez.
+- Con la app como administrador, formatear un pendrive ya no muestra el aviso de Windows.
+
 ## 1.18.0
 - La app se adapta al tamaño de la ventana: la barra de arriba y las herramientas se acomodan, en ventanas medianas se oculta la columna del ID y en ventanas chicas el panel del pendrive pasa abajo de la lista. Las ventanas de Catálogo, Lista del cliente, Ranking y Cola también se ajustan.
 - La ventana se puede achicar hasta 640x480.

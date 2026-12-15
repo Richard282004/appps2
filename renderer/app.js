@@ -1054,6 +1054,7 @@ $('settingsBtn').onclick = async () => {
   $('verText').textContent = await window.api.version();
   $('setMsg').textContent = '';
   kitRender();
+  adminRender();
   $('settingsModal').classList.remove('hidden');
 };
 async function kitRender() {
@@ -1072,6 +1073,26 @@ $('kitBtn').onclick = async () => {
   await kitRender();
   if (kitOk) { toast('Kit de POPStarter listo para PS1', 'ok'); loadAll(); }
 };
+
+// ---------- abrir siempre como administrador ----------
+let admTask = false;
+async function adminRender() {
+  const st = await window.api.adminStatus().catch(() => null);
+  if (!st || st.platform !== 'win32') { $('admState').textContent = 'Solo en Windows'; $('admBtn').disabled = true; return; }
+  admTask = st.task;
+  $('admState').innerHTML = `${st.isAdmin ? '<span style="color:var(--ok)">✓ Ahora corre como administrador</span>' : 'Ahora corre sin permisos de administrador'}${st.task ? ' · acceso directo listo' : ''}`;
+  $('admBtn').textContent = st.task ? 'Quitar modo administrador' : 'Abrir siempre como administrador';
+  $('admNow').classList.toggle('hidden', !st.task || st.isAdmin);
+}
+$('admBtn').onclick = async () => {
+  $('admBtn').disabled = true;
+  $('setMsg').textContent = admTask ? 'Quitando… (acepta el aviso de Windows)' : 'Acepta el aviso de Windows (es la única vez)…';
+  const r = admTask ? await window.api.adminDisable() : await window.api.adminEnable();
+  $('admBtn').disabled = false;
+  $('setMsg').textContent = r.error ? r.error : admTask ? 'Listo: la app vuelve a abrir normal.' : 'Listo: el acceso directo del escritorio "OPL Transfer" ahora abre como administrador sin preguntar.';
+  await adminRender();
+};
+$('admNow').onclick = async () => { const r = await window.api.adminRelaunch(); if (r && r.error) $('setMsg').textContent = r.error; };
 
 // ---------- pack regalo PS1 ----------
 let kitOk = false;
