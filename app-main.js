@@ -436,6 +436,14 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
     try { await fsp.unlink(path.join(oplRoot, sub, 'games.bin')); } catch {}
   }
   send('transfer:progress', { overall: 1, done: true });
+  // aviso al celular: terminó la copia
+  try {
+    const ok = results.filter((r) => r.status === 'ok').length;
+    const bad = results.filter((r) => r.status !== 'ok');
+    const who = remoteJob.running && remoteJob.client ? ` · ${remoteJob.client}` : '';
+    if (!bad.length) notifyPhone('✓ Juegos listos', `${ok} de ${results.length} copiados en ${oplRoot}${who}. Ya puedes sacar el pendrive.`, 'copia');
+    else notifyPhone(`⚠ Copia terminada: ${ok} de ${results.length}`, `No se copió: ${bad.slice(0, 3).map((r) => cleanName(r.name)).join(', ')}${bad.length > 3 ? '…' : ''}${who}`, 'copia');
+  } catch (err) { log('WARN', 'aviso fin de copia', err); }
   return { results };
 });
 
@@ -1556,7 +1564,39 @@ const notifyDesktop = () => { try { if (win && !win.isDestroyed()) win.webConten
 const STATIC = {
   '/': ['remote.html', 'text/html; charset=utf-8'],
   '/match.js': ['match.js', 'application/javascript; charset=utf-8'],
+  '/sw.js': ['sw.js', 'application/javascript; charset=utf-8'],
+  '/manifest.json': ['manifest.json', 'application/manifest+json'],
+  '/icon-180.png': ['icon-180.png', 'image/png'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
 };
+
+// ---------- avisos al celular (Web Push) ----------
+const webpush = require('./lib/webpush');
+const pushFile = () => path.join(app.getPath('userData'), 'push-subs.json');
+function vapidKeys() {
+  const st = readSettings();
+  const r = st.remote || {};
+  if (r.vapid && r.vapid.publicKey && r.vapid.jwk) return r.vapid;
+  const vapid = webpush.generateVapid();
+  writeJson(settingsFile(), { ...st, remote: { ...r, vapid } });
+  return vapid;
+}
+async function notifyPhone(title, body, tag = 'opl') {
+  const subs = readJson(pushFile(), []);
+  if (!subs.length) return;
+  const vapid = vapidKeys();
+  const keep = [];
+  for (const sub of subs) {
+    try {
+      const code = await webpush.send(net.fetch, sub, { title, body, tag }, vapid, 'https://github.com/Richard282004/appps2');
+      if (code === 404 || code === 410) { log('INFO', 'aviso: celular dado de baja'); continue; }
+      if (code >= 400) log('WARN', `aviso: respuesta ${code}`);
+    } catch (err) { log('WARN', 'aviso al celular', err); }
+    keep.push(sub);
+  }
+  if (keep.length !== subs.length) writeJson(pushFile(), keep);
+}
 
 async function handleRemote(req, res) {
   const url = new URL(req.url, 'http://x');
@@ -1625,6 +1665,17 @@ async function handleRemote(req, res) {
       return sendJson(res, 200, { ok: true });
     }
     if (p === '/api/disks') return sendJson(res, 200, await call('disks:list'));
+    if (p === '/api/push/key') return sendJson(res, 200, { key: vapidKeys().publicKey });
+    if (p === '/api/push/subscribe' && req.method === 'POST') {
+      const { subscription: sub } = await readBody(req, 8192);
+      if (!sub || !/^https:\/\//.test(sub.endpoint || '') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return sendJson(res, 400, { error: 'suscripción inválida' });
+      const subs = readJson(pushFile(), []).filter((x) => x.endpoint !== sub.endpoint);
+      subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, at: Date.now() });
+      writeJson(pushFile(), subs.slice(-5));
+      log('INFO', 'aviso: celular suscrito');
+      notifyPhone('🔔 Avisos activados', 'Te voy a avisar aquí cuando termine de pasar los juegos.', 'test');
+      return sendJson(res, 200, { ok: true });
+    }
     if (p === '/api/log') {
       let txt = '';
       try { txt = fs.readFileSync(logFile(), 'utf8'); } catch {}

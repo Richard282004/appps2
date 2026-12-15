@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.26.0
+- Avisos en el celular: cuando termina de pasar juegos (desde el PC o desde el celular) te llega una notificación, aunque tengas el teléfono bloqueado. Si algún juego falló, te dice cuál.
+- La página del celular se puede instalar como app ("Agregar a pantalla de inicio"), con su ícono.
+
 ## 1.25.1
 - Las actualizaciones nuevas se detectan al instante (antes GitHub podía tardar hasta 5 minutos en mostrarlas, por eso a veces "no aparecía").
 - Busca actualización a los 6 segundos de abrir la app (antes 20).

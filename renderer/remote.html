@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111317">
 <title>OPL Transfer · Remoto</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OPL">
 <style>
 :root { --bg:#111317; --panel:#181b21; --panel2:#1f232b; --line:#2a2f39; --text:#e8eaee; --muted:#8a93a3; --accent:#3d7bfd; --ok:#2fb67c; --warn:#e5a53a; --bad:#e5534b; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -136,6 +142,11 @@ pre.wa { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--l
 
     <!-- COPIA -->
     <section id="tCopy" class="hidden">
+      <div class="card" id="pushCard">
+        <h3>🔔 Aviso cuando termine</h3>
+        <p class="muted" id="pushTxt">—</p>
+        <button class="btn primary hidden" id="pushBtn">Activar avisos</button>
+      </div>
       <div class="card">
         <h3>1 · Confirma con el cliente</h3>
         <pre class="wa" id="wa">Marca juegos para armar el resumen.</pre>
@@ -412,10 +423,46 @@ function tab(id) {
 }
 document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) tab(b.dataset.t); });
 
+// ---------- avisos (Web Push): requiere https y, en iPhone, la página agregada a la pantalla de inicio ----------
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const standalone = window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+const b64ToU8 = (b) => { const s = atob(b.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b.length % 4)) % 4)); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+async function pushRender() {
+  const txt = $('pushTxt'), btn = $('pushBtn');
+  btn.classList.add('hidden');
+  if (location.protocol !== 'https:') { txt.innerHTML = 'Para recibir avisos abre el link de <b>Cloudflare</b> (https), no el de la WiFi.'; return; }
+  if (isIOS && !standalone) { txt.innerHTML = 'En iPhone primero instálala: toca <b>Compartir</b> ⬆️ → <b>Agregar a pantalla de inicio</b>, y abre <b>OPL</b> desde ese ícono.'; return; }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) { txt.textContent = 'Este navegador no permite avisos.'; return; }
+  const reg = await navigator.serviceWorker.register('/sw.js').catch(() => null);
+  const sub = reg && (await reg.pushManager.getSubscription().catch(() => null));
+  if (Notification.permission === 'denied') { txt.textContent = 'Los avisos están bloqueados: actívalos en Ajustes → Notificaciones → OPL.'; return; }
+  if (sub && Notification.permission === 'granted') {
+    txt.innerHTML = '<span style="color:var(--ok)">✓ Activados.</span> Te aviso aquí cuando termine de pasar los juegos.';
+    api('/api/push/subscribe', { subscription: sub.toJSON() }).catch(() => {}); // por si el PC la perdió
+    return;
+  }
+  txt.textContent = 'Te llega una notificación cuando termine de pasar los juegos, aunque tengas el celular bloqueado.';
+  btn.classList.remove('hidden');
+}
+$('pushBtn').onclick = async () => {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return pushRender();
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const { key } = await api('/api/push/key');
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) }));
+    const r = await api('/api/push/subscribe', { subscription: sub.toJSON() });
+    if (r.error) throw new Error(r.error);
+    toast('Avisos activados: te llegó uno de prueba');
+  } catch (e) { toast('No se pudieron activar: ' + e.message, true); }
+  pushRender();
+};
+
 async function start() {
   try { await loadState(); } catch { return; }
   $('vLogin').classList.add('hidden'); $('vApp').classList.remove('hidden');
-  await loadLib(); poll();
+  await loadLib(); poll(); pushRender().catch(() => {});
 }
 start();
 </script>
