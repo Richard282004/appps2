@@ -89,7 +89,7 @@ app.whenReady().then(async () => {
   try { startRemote(); } catch (e) { log('ERROR', 'remoto: inicio', e); }
   setTimeout(() => autoSetup().catch((e) => log('WARN', 'configuración automática', e)), 3000);
   setTimeout(autoUpdateTick, 20000);
-  setInterval(autoUpdateTick, 30 * 60 * 1000);
+  setInterval(autoUpdateTick, 10 * 60 * 1000);
   win.on('close', (e) => {
     if (!transferring) return;
     const r = dialog.showMessageBoxSync(win, {

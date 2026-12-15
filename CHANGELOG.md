@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.24.1
+- Actualización de prueba para ver el aviso grande con la cuenta regresiva.
+- Ahora busca actualizaciones cada 10 minutos (antes cada 30).
+
 ## 1.24.0
 - Cuando hay una actualización y no se está pasando ni formateando nada, aparece un aviso grande "Actualización disponible" con la versión, qué trae y una cuenta regresiva de 3 segundos; la app se cierra y se abre sola.
 - Si hay una copia en curso, espera a que termine (y si empieza una justo durante la cuenta, se pospone).

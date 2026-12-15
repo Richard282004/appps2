@@ -1,6 +1,6 @@
 {
-  "version": "1.24.0",
-  "file": "app-1.24.0.asar",
-  "sha256": "7d5f26ecd70b7628e1e8d9e64901ea5af470be9c24c999b3c17887399d97d05a",
-  "notes": "Aviso grande de actualización con cuenta regresiva de 3 segundos; nunca durante una copia."
+  "version": "1.24.1",
+  "file": "app-1.24.1.asar",
+  "sha256": "40fdcb0c1efeebf0dccaf80220b6711107e3879ebcf6d7d65d191201b76a977d",
+  "notes": "Actualización de prueba: si ves este aviso con la cuenta regresiva, todo funciona 👍"
 }
