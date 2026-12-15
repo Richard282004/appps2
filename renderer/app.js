@@ -153,6 +153,7 @@ function renderUsb() {
   $('transferBtn').textContent = `Pasar ${n} juego${n === 1 ? '' : 's'}${selBytes ? ` (${gb(selBytes)})` : ''}`;
   $('transferBtn').disabled = !n || !!usb.error || (usb.free != null && selBytes > usb.free);
   $('queueAddBtn').disabled = !n;
+  $('confirmCopyBtn').disabled = !n;
   if (big) setMsg(`${big} juego(s) pesan más de 4 GB y el pendrive está en FAT32: se van a saltar. Formatea en exFAT para pasarlos.`, true);
 
   $('usbCount').textContent = usb.games.length ? `(${usb.games.length})` : '';
@@ -943,6 +944,14 @@ function waMessage({ client, games, bytes, price, date }) {
   return lines.join('\n');
 }
 async function copyText(t, msg) { await navigator.clipboard.writeText(t); toast(msg, 'ok'); }
+// antes de pasar: copiar lo marcado para que el cliente confirme
+$('confirmCopyBtn').onclick = () => {
+  const list = library.filter((i) => selected.has(i.path));
+  if (!list.length) return;
+  const games = list.map((g) => ({ name: Catalog.displayName(g.name), size: g.size, platform: g.platform }));
+  const msg = waMessage({ games, bytes: games.reduce((a, g) => a + g.size, 0) }) + '\n\n¿Está bien la lista? Confírmame y te los paso 👍';
+  copyText(msg, `Lista de ${games.length} juegos copiada: pégala en WhatsApp para que la confirme`);
+};
 $('ordCopy').onclick = () => lastOrder && copyText(waMessage({ ...lastOrder, client: $('ordClient').value.trim(), price: $('ordPrice').value }), 'Resumen copiado: pégalo en WhatsApp');
 $('ordSave').onclick = async () => {
   if (!lastOrder) return;

@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.23.1
+- Botón "📋 Copiar lista para confirmar" bajo "Pasar juegos": copia lo marcado (antes de pasar) para mandárselo al cliente por WhatsApp y que confirme.
+- En el celular, la pestaña Pasar parte con "1 · Confirma con el cliente" y después "2 · Pasar juegos". El mensaje termina con "¿Está bien la lista? Confírmame y te los paso".
+
 ## 1.23.0
 - Dos tipos de formateo, en el PC y en el celular: "Para PS2" (exFAT + carpetas de OPL, listo para pasar juegos) y "En cero" (exFAT vacío, sin carpetas).
 - Un pendrive formateado en cero no recibe carpetas solas; se crean recién cuando le pasas juegos.

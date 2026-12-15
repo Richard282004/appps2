@@ -1,6 +1,6 @@
 {
-  "version": "1.23.0",
-  "file": "app-1.23.0.asar",
-  "sha256": "5a4315acb63d11d1bf8a607ce47f590a7809f1a17c21219ffee2309e332c209a",
-  "notes": "Formateo 'Para PS2' (con carpetas de OPL) o 'En cero' (vacío, sin carpetas), en el PC y en el celular."
+  "version": "1.23.1",
+  "file": "app-1.23.1.asar",
+  "sha256": "b76795b64d9c68dc381d2d3536d7cda5622d07f5cebfe043af1d585592ed8d92",
+  "notes": "Botón para copiar la lista marcada y confirmarla con el cliente antes de pasar (PC y celular)."
 }

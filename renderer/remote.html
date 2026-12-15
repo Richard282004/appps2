@@ -137,7 +137,12 @@ pre.wa { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--l
     <!-- COPIA -->
     <section id="tCopy" class="hidden">
       <div class="card">
-        <h3>Pasar juegos</h3>
+        <h3>1 · Confirma con el cliente</h3>
+        <pre class="wa" id="wa">Marca juegos para armar el resumen.</pre>
+        <div class="row"><button class="btn" id="copyWa">Copiar</button><a class="btn primary" id="sendWa" href="#" target="_blank" rel="noopener">WhatsApp</a></div>
+      </div>
+      <div class="card">
+        <h3>2 · Pasar juegos</h3>
         <label class="f">Cliente <input type="text" id="client" placeholder="Nombre o teléfono" maxlength="60"></label>
         <label class="f">Precio (opcional) <input type="text" id="price" inputmode="numeric" pattern="[0-9]*" placeholder="$"></label>
         <div class="muted" id="copySum"></div>
@@ -153,11 +158,6 @@ pre.wa { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--l
         <div style="height:10px"></div>
         <button class="btn" id="cancelBtn">Cancelar</button>
         <div class="res" id="results"></div>
-      </div>
-      <div class="card">
-        <h3>Resumen para el cliente</h3>
-        <pre class="wa" id="wa">Marca juegos para armar el resumen.</pre>
-        <div class="row"><button class="btn" id="copyWa">Copiar</button><a class="btn primary" id="sendWa" href="#" target="_blank" rel="noopener">WhatsApp</a></div>
       </div>
     </section>
   </main>
@@ -345,6 +345,7 @@ function waText() {
   if (ps1.length) { L.push('', `🎁 *De regalo, ${ps1.length} de PS1:*`); ps1.forEach((g, i) => L.push(`${i + 1}. ${g.name}`)); }
   L.push('', `💾 Total: ${gb(items.reduce((a, g) => a + g.size, 0))}`);
   if (price) L.push(`💰 Valor: $${price.toLocaleString('es-CL')}`);
+  L.push('', '¿Está bien la lista? Confírmame y te los paso 👍');
   return L.join('\n');
 }
 function updateCta() {
