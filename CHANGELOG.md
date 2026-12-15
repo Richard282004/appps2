@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.25.0
+- Segunda actualización de prueba del aviso grande con cuenta regresiva.
+
 ## 1.24.1
 - Actualización de prueba para ver el aviso grande con la cuenta regresiva.
 - Ahora busca actualizaciones cada 10 minutos (antes cada 30).

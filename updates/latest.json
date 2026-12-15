@@ -1,6 +1,6 @@
 {
-  "version": "1.24.1",
-  "file": "app-1.24.1.asar",
-  "sha256": "40fdcb0c1efeebf0dccaf80220b6711107e3879ebcf6d7d65d191201b76a977d",
-  "notes": "Actualización de prueba: si ves este aviso con la cuenta regresiva, todo funciona 👍"
+  "version": "1.25.0",
+  "file": "app-1.25.0.asar",
+  "sha256": "31ec9da6875ea00acd6810a9aeebbd391fbac3261477e934f638b4df8ed9954f",
+  "notes": "Versión 1.25 de prueba: el aviso grande y el reinicio automático funcionan 👍"
 }
