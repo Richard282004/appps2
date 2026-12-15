@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.21.0
+- Formatear sin avisos de Windows: la app instala un formateador autorizado (una tarea de Windows) que formatea como administrador sin preguntar, desde el PC o desde el celular. Solo acepta pendrives USB, nunca el disco del sistema.
+- Si aún no hay permiso de administrador, desde el celular un pendrive que ya está en exFAT se vacía (borra todos los juegos y deja las carpetas de OPL) en vez de quedarse esperando.
+- La primera vez la app activa sola el modo administrador (Windows pide permiso una única vez) y se reabre como administrador.
+- Actualización 100% automática: revisa al abrir y cada 30 minutos, descarga, espera a que no haya copias ni formateos y se reinicia sola. Sin botones ni preguntas.
+- El link del túnel de Cloudflare ya no cambia con las actualizaciones (el túnel sigue andando mientras la app se reinicia) y si se cae se reconecta solo.
+- El celular no pide la clave de nuevo después de una actualización.
+
 ## 1.20.2
 - Cuando pasas juegos desde el celular, la ventana del PC también muestra la copia: la lista, el progreso en vivo, el botón Cancelar y el resultado al terminar. El espacio del pendrive se actualiza solo.
 - No se pueden lanzar dos copias a la vez (una desde el PC y otra desde el celular).

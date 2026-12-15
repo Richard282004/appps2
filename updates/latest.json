@@ -1,6 +1,6 @@
 {
-  "version": "1.20.2",
-  "file": "app-1.20.2.asar",
-  "sha256": "928865dc5e6f9e806978a45d3ae16a1091e89bf884d958201a2447c7a6e82d33",
-  "notes": "Las copias lanzadas desde el celular ahora también se ven en el PC, con progreso y botón Cancelar."
+  "version": "1.21.0",
+  "file": "app-1.21.0.asar",
+  "sha256": "dd7f2d96784c95a1fe4cfdfc941b5e6ab0ec977cdbd708aa56aea1f355e1615c",
+  "notes": "Formatear sin avisos de Windows (también desde el celular), actualización totalmente automática y link del celular que no cambia al actualizar."
 }

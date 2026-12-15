@@ -304,7 +304,7 @@ $('fmtBtn').onclick = async () => {
   const r = await api('/api/format', { number: fmtDisk.number, size: fmtDisk.size, label: $('fmtLabel').value });
   $('fmtBtn').disabled = false;
   if (r.error) return toast(r.error, true);
-  toast(`Listo: ${r.root} en exFAT con carpetas OPL`); await loadState(); loadDrives();
+  toast(r.erased ? `Listo: ${r.root} quedó vacío (exFAT) con las carpetas OPL` : `Listo: ${r.root} formateado en exFAT con carpetas OPL`); await loadState(); loadDrives();
 };
 $('logoutBtn').onclick = async () => { await api('/api/logout', {}); showLogin(); };
 
@@ -348,7 +348,7 @@ $('cancelBtn').onclick = async () => { await api('/api/cancel', {}); toast('Canc
 async function poll() {
   clearTimeout(pollT);
   const r = await api('/api/progress').catch(() => null);
-  if (!r) return (pollT = setTimeout(poll, 2000));
+  if (!r) return (pollT = setTimeout(poll, 3000)); // la app se puede estar reiniciando por una actualización
   const d = r.progress || {};
   if (r.running) {
     $('progCard').classList.remove('hidden');

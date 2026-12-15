@@ -1064,13 +1064,19 @@ async function checkUpdates(manual = false) {
   if (!r.available) { if (manual) $('setMsg').textContent = `Estás al día (versión ${r.current}).`; return; }
   if (manual) $('setMsg').textContent = `Hay una versión nueva: ${r.latest}`;
   updState = 'available';
+  // con la actualización automática activa, la app se actualiza y reinicia sola (sin preguntar)
+  if (settings.autoUpdate !== false && !manual) return;
   showBanner(`Nueva versión ${r.latest} disponible${r.notes ? ': ' + r.notes : ''}`, 'Actualizar');
-  if (settings.autoUpdate !== false && !manual) doDownload();
 }
 $('updAction').onclick = async () => {
   if (updState === 'ready') window.api.installUpdate();
   else doDownload();
 };
+window.api.onAutoUpdate((d) => {
+  if (d.phase === 'download') showBanner(`Actualizando a la versión ${d.version}…`, '…');
+  else showBanner(`Versión ${d.version} lista: la app se reinicia sola en unos segundos`, '…');
+  $('updAction').disabled = true;
+});
 $('updClose').onclick = () => $('updBanner').classList.add('hidden');
 $('settingsBtn').onclick = async () => {
   $('optAuto').checked = settings.autoUpdate !== false;

@@ -86,6 +86,9 @@ app.whenReady().then(async () => {
   if (global.__updateLoadError) log('ERROR', 'la actualización no cargó, se usó la versión incluida', global.__updateLoadError);
   createWindow();
   try { startRemote(); } catch (e) { log('ERROR', 'remoto: inicio', e); }
+  setTimeout(() => autoSetup().catch((e) => log('WARN', 'configuración automática', e)), 3000);
+  setTimeout(autoUpdateTick, 20000);
+  setInterval(autoUpdateTick, 30 * 60 * 1000);
   win.on('close', (e) => {
     if (!transferring) return;
     const r = dialog.showMessageBoxSync(win, {
@@ -572,6 +575,11 @@ ipcMain.handle('disks:list', async () => {
 
 ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
   if (transferring) return { error: 'Espera a que termine la copia.' };
+  if (formatting) return { error: 'Ya se está formateando un pendrive.' };
+  formatting = true;
+  try { return await formatDisk(_e, number, expectedSize, rawLabel); } finally { formatting = false; }
+});
+async function formatDisk(_e, number, expectedSize, rawLabel) {
   const label = String(rawLabel || 'PS2').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 11) || 'PS2';
   try {
     // volver a comprobar que sigue siendo el mismo pendrive USB (nunca discos del sistema)
@@ -590,16 +598,27 @@ ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
 
     // diskpart necesita permisos de administrador: Windows muestra el aviso UAC
     const inner = `/c diskpart /s "${script}" > "${out}" 2>&1`;
+    const remote = !!(_e && _e.remote);
     try {
       if (await isAdmin()) {
         // la app ya corre como administrador: diskpart directo, sin aviso de Windows
         await new Promise((resolve, reject) => execFile('cmd.exe', ['/c', `diskpart /s "${script}" > "${out}" 2>&1`],
           { windowsHide: true, timeout: 5 * 60 * 1000 }, (err) => (err ? reject(err) : resolve())));
+      } else if (await formatTaskExists()) {
+        // tarea de Windows ya autorizada: formatea como administrador sin mostrar ningún aviso
+        const r = await runFormatTask(number, disk.size, label);
+        if (!r.ok) throw new Error(r.error || 'El formateador no respondió.');
+        fs.writeFileSync(out, r.log || '');
+      } else if (remote) {
+        // desde el celular nadie puede aceptar el aviso de Windows: si ya es exFAT, se vacía (mismo resultado para OPL)
+        try { fs.unlinkSync(script); } catch {}
+        return await quickErase(disk);
       } else {
         await ps(`$p = Start-Process -FilePath cmd.exe -ArgumentList '${inner.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode`, 5 * 60 * 1000);
       }
     } catch (err) {
       if (/cancel/i.test(err.message)) return { error: 'Cancelaste el permiso de administrador. No se tocó el pendrive.' };
+      if (/no es un pendrive|cambió|vencido/i.test(err.message)) return { error: err.message };
       // diskpart a veces devuelve código ≠ 0 aunque formatee: se valida abajo
       log('WARN', 'diskpart terminó con error', err);
     }
@@ -625,7 +644,105 @@ ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
     log('ERROR', 'disks:format', err);
     return { error: err.message };
   }
-});
+}
+
+// vaciar un pendrive que ya está en exFAT (sin permisos de administrador): borra todo y deja las carpetas de OPL
+async function quickErase(disk) {
+  const fsOk = disk.fs.length === 1 && /exFAT/i.test(disk.fs[0]) && disk.letters.length === 1;
+  if (!fsOk) return { error: 'Este pendrive no está en exFAT y para formatearlo hace falta el permiso de administrador. En el PC: ⚙ → "Abrir siempre como administrador".' };
+  const root = `${disk.letters[0]}\\`;
+  log('INFO', `vaciando ${root} (exFAT, sin formatear)`);
+  for (const name of await fsp.readdir(root)) {
+    if (/^(System Volume Information|\$RECYCLE\.BIN)$/i.test(name)) continue;
+    await fsp.rm(path.join(root, name), { recursive: true, force: true });
+  }
+  for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
+  return { ok: true, root, label: disk.labels[0] || '', erased: true };
+}
+
+// ---------- formateador autorizado (tarea de Windows) ----------
+// Se instala una sola vez con permiso de administrador. El script vive en una carpeta que solo el
+// administrador puede modificar y solo acepta discos USB (nunca el disco del sistema).
+let formatting = false;
+const FORMAT_TASK = 'OPL Transfer (formatear)';
+const formatDir = () => path.join(process.env.ProgramData || 'C:\\ProgramData', 'OPL Transfer');
+const formatScriptPath = () => path.join(formatDir(), 'formatear.ps1');
+const formatReq = () => path.join(app.getPath('userData'), 'format-request.json');
+const formatRes = () => path.join(app.getPath('userData'), 'format-result.json');
+function formatScript() {
+  return `# OPL Transfer formateador v1
+$ErrorActionPreference = 'Stop'
+$req = ${psq(formatReq())}
+$res = ${psq(formatRes())}
+$id = $null
+function Done($o) { $o | ConvertTo-Json -Compress | Set-Content -Path $res -Encoding UTF8 }
+try {
+  $r = Get-Content -Path $req -Raw | ConvertFrom-Json
+  Remove-Item -Path $req -Force
+  $id = [string]$r.id
+  $age = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [int64]$r.t
+  if ($age -gt 120000 -or $age -lt -60000) { throw 'Pedido vencido.' }
+  $n = [int]$r.number
+  $d = Get-Disk -Number $n
+  if ($d.BusType -ne 'USB' -or $d.IsBoot -or $d.IsSystem) { throw 'Ese disco no es un pendrive USB.' }
+  if ([int64]$d.Size -ne [int64]$r.size) { throw 'El disco cambió desde que lo elegiste.' }
+  $label = ([string]$r.label -replace '[^A-Za-z0-9 _-]', '').Trim()
+  if ($label.Length -gt 11) { $label = $label.Substring(0, 11) }
+  if (-not $label) { $label = 'PS2' }
+  $dp = Join-Path $env:TEMP ("opl-dp-" + $n + ".txt")
+  @("select disk $n", 'clean', 'convert mbr', 'create partition primary', "format fs=exfat label=""$label"" quick", 'assign', 'exit') | Set-Content -Path $dp -Encoding ASCII
+  $log = & diskpart.exe /s $dp 2>&1 | Out-String
+  Remove-Item -Path $dp -Force -ErrorAction SilentlyContinue
+  Done @{ id = $id; ok = $true; log = $log }
+} catch { Done @{ id = $id; ok = $false; error = $_.Exception.Message } }
+`;
+}
+function formatInstallBody() {
+  const dir = formatDir();
+  return [
+    `New-Item -ItemType Directory -Force -Path ${psq(dir)} | Out-Null`,
+    `Set-Content -Path ${psq(formatScriptPath())} -Encoding UTF8 -Value @'\r\n${formatScript().replace(/\n/g, '\r\n')}'@`,
+    // solo administradores y SYSTEM pueden cambiar el script; los usuarios solo leerlo
+    `& icacls.exe ${psq(dir)} /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null`,
+    `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ${psq(`-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${formatScriptPath()}"`)}`,
+    `$p = New-ScheduledTaskPrincipal -UserId ${psq(`${process.env.USERDOMAIN}\\${process.env.USERNAME}`)} -LogonType Interactive -RunLevel Highest`,
+    `$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew`,
+    `Register-ScheduledTask -TaskName ${psq(FORMAT_TASK)} -Action $a -Principal $p -Settings $s -Force | Out-Null`,
+  ].join('\r\n');
+}
+function formatTaskExists() {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  return new Promise((resolve) => execFile('schtasks', ['/query', '/tn', FORMAT_TASK], { windowsHide: true }, (err) => resolve(!err)));
+}
+async function formatTaskUpToDate() {
+  if (!(await formatTaskExists())) return false;
+  try { return fs.readFileSync(formatScriptPath(), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim() === formatScript().trim(); } catch { return false; }
+}
+// con la app ya como administrador se instala sin ningún aviso
+async function ensureFormatTask() {
+  if (process.platform !== 'win32' || !(await isAdmin()) || (await formatTaskUpToDate())) return;
+  const file = path.join(app.getPath('temp'), `opl-fmt-setup-${Date.now()}.ps1`);
+  fs.writeFileSync(file, `$ErrorActionPreference='Stop'\r\n${formatInstallBody()}\r\n`, 'utf8');
+  try {
+    await new Promise((resolve, reject) => execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file],
+      { windowsHide: true, timeout: 60000 }, (err, _o, e) => (err ? reject(new Error((e || err.message).trim())) : resolve())));
+    log('INFO', 'formateador autorizado instalado');
+  } finally { try { fs.unlinkSync(file); } catch {} }
+}
+async function runFormatTask(number, size, label) {
+  const id = crypto.randomBytes(8).toString('hex');
+  try { fs.unlinkSync(formatRes()); } catch {}
+  writeJson(formatReq(), { id, t: Date.now(), number, size, label });
+  await new Promise((resolve, reject) => execFile('schtasks', ['/run', '/tn', FORMAT_TASK], { windowsHide: true }, (err) => (err ? reject(err) : resolve())));
+  for (let i = 0; i < 300; i++) { // hasta 5 minutos
+    await new Promise((r) => setTimeout(r, 1000));
+    let r = null;
+    try { r = JSON.parse(fs.readFileSync(formatRes(), 'utf8').replace(/^\uFEFF/, '')); } catch {}
+    if (r && r.id === id) { try { fs.unlinkSync(formatRes()); } catch {} return r; }
+  }
+  try { fs.unlinkSync(formatReq()); } catch {}
+  return { ok: false, error: 'El formateador no respondió a tiempo.' };
+}
 
 // ---------- importar lista del cliente (texto o foto) ----------
 const IMG_EXT = ['.jpg', '.jpeg', '.png', '.bmp', '.webp', '.heic'];
@@ -1154,6 +1271,50 @@ function isAdmin() {
   if (adminCache !== null) return Promise.resolve(adminCache);
   return new Promise((resolve) => execFile('net', ['session'], { windowsHide: true }, (err) => resolve((adminCache = !err))));
 }
+// configuración automática al abrir:
+// - como administrador: instala/actualiza el formateador sin avisos
+// - sin modo administrador todavía: lo activa una sola vez (Windows pide permiso esa vez) y se reabre como administrador
+async function autoSetup() {
+  if (process.platform !== 'win32') return;
+  if (await isAdmin()) { await ensureFormatTask(); return; }
+  if (await taskExists()) return;
+  const mark = path.join(app.getPath('userData'), 'admin-setup-asked.txt');
+  if (fs.existsSync(mark)) return;
+  fs.writeFileSync(mark, new Date().toISOString());
+  log('INFO', 'activando modo administrador (una sola vez)');
+  const r = await ipcHandlers['admin:enable']({});
+  if (r && r.ok) await restartApp();
+}
+
+// ---------- actualización automática, sin preguntar ----------
+// revisa al abrir y cada 30 min; descarga, espera a que no haya copias ni formateos y se reinicia sola
+let idleTicks = 0, autoUpdating = false;
+async function autoUpdateTick() {
+  if (autoUpdating || readSettings().autoUpdate === false) return;
+  autoUpdating = true;
+  try {
+    if (!pendingUpdate) {
+      const c = await checkUpdate();
+      if (!c.available) return;
+      log('INFO', `actualización automática: ${c.latest}`);
+      try { if (win && !win.isDestroyed()) win.webContents.send('update:auto', { phase: 'download', version: c.latest }); } catch {}
+      await downloadUpdate(c.info);
+    }
+    // esperar a que esté libre (90 s seguidos sin copiar ni formatear)
+    idleTicks = 0;
+    while (idleTicks < 6) {
+      await new Promise((r) => setTimeout(r, 15000));
+      idleTicks = transferring || formatting || remoteJob.running ? 0 : idleTicks + 1;
+    }
+    try { if (win && !win.isDestroyed()) win.webContents.send('update:auto', { phase: 'restart', version: pendingUpdate }); } catch {}
+    log('INFO', `reiniciando para aplicar ${pendingUpdate}`);
+    await new Promise((r) => setTimeout(r, 3000));
+    await restartApp();
+  } catch (err) {
+    log('WARN', 'actualización automática', err);
+  } finally { autoUpdating = false; }
+}
+
 // reiniciar la app: por la tarea de administrador si existe (así sigue como administrador), si no, normal
 async function restartApp() {
   if (process.platform === 'win32' && (await taskExists())) {
@@ -1220,6 +1381,7 @@ ipcMain.handle('admin:enable', async () => {
       `$p = New-ScheduledTaskPrincipal -UserId ${psq(`${process.env.USERDOMAIN}\\${process.env.USERNAME}`)} -LogonType Interactive -RunLevel Highest`,
       `$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew`,
       `Register-ScheduledTask -TaskName ${psq(ADMIN_TASK)} -Action $a -Principal $p -Settings $s -Force | Out-Null`,
+      formatInstallBody(),
     ].join('\r\n'));
     await makeShortcut(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), `/run /tn "${ADMIN_TASK}"`);
     log('INFO', 'tarea de administrador creada');
@@ -1254,7 +1416,18 @@ ipcMain.handle('admin:relaunch', async () => {
 const http = require('http');
 const os = require('os');
 let remoteServer = null, remoteBlocker = null;
-const remoteSessions = new Map(); // token → vence
+// sesiones del celular guardadas en disco (solo el hash del token): sobreviven a los reinicios por actualización
+const sessionsFile = () => path.join(app.getPath('userData'), 'remote-sessions.json');
+const tokHash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const remoteSessions = {
+  _m: null,
+  load() { if (!this._m) { const o = readJson(sessionsFile(), {}); this._m = new Map(Object.entries(o).filter(([, e]) => e > Date.now())); } return this._m; },
+  save() { try { writeJson(sessionsFile(), Object.fromEntries(this.load())); } catch {} },
+  get(t) { return this.load().get(tokHash(t)); },
+  set(t, exp) { this.load().set(tokHash(t), exp); this.save(); },
+  delete(t) { if (t && this.load().delete(tokHash(t))) this.save(); },
+  clear() { this.load().clear(); this.save(); },
+};
 const loginFails = new Map();     // ip → { n, until }
 const remoteJob = { running: false, results: null, error: null, client: '', items: [], startedAt: 0 };
 
@@ -1375,11 +1548,6 @@ async function handleRemote(req, res) {
     if (p === '/api/disks') return sendJson(res, 200, await call('disks:list'));
     if (p === '/api/format' && req.method === 'POST') {
       const { number, size, label } = await readBody(req);
-      if (process.platform === 'win32' && !(await isAdmin())) {
-        return sendJson(res, 200, { error: (await taskExists())
-          ? 'La app no quedó como administrador. En el PC ciérrala y ábrela con el acceso directo del escritorio.'
-          : 'Para formatear desde el celular, activa en el PC: ⚙ → "Abrir siempre como administrador".' });
-      }
       const r = await call('disks:format', Number(number), Number(size), String(label || 'PS2'));
       if (r.ok) { writeJson(settingsFile(), { ...readSettings(), oplRoot: r.root }); notifyDesktop(); }
       return sendJson(res, 200, r);
@@ -1441,7 +1609,7 @@ function startRemote() {
   const st = readSettings();
   const r = st.remote || {};
   stopRemote();
-  if (!r.enabled || !r.passHash) return { ok: false };
+  if (!r.enabled || !r.passHash) { killTunnel(); return { ok: false }; }
   const port = Number(r.port) || 8765;
   remoteServer = http.createServer((req, res) => { handleRemote(req, res); });
   let tries = 0;
@@ -1453,17 +1621,18 @@ function startRemote() {
   remoteServer.listen(port, '0.0.0.0');
   if (r.keepAwake !== false) remoteBlocker = powerSaveBlocker.start('prevent-app-suspension');
   log('INFO', `remoto: escuchando en el puerto ${port}`);
-  if (r.tunnel) startTunnel(port);
+  if (r.tunnel) startTunnel(port); else killTunnel();
   return { ok: true, port };
 }
+// el túnel NO se corta al cerrar o reiniciar la app (así el link no cambia con las actualizaciones);
+// solo se corta al desactivarlo en ⚙
 function stopRemote() {
   if (remoteServer) { try { remoteServer.close(); } catch {} remoteServer = null; }
   if (remoteBlocker !== null) { try { powerSaveBlocker.stop(remoteBlocker); } catch {} remoteBlocker = null; }
-  stopTunnel();
 }
 
 // ---- túnel de Cloudflare (acceso desde internet, sin abrir puertos del router) ----
-let tunnelProc = null, tunnelUrl = '', tunnelState = 'apagado';
+let tunnelUrl = '', tunnelState = 'apagado';
 const cloudflaredPath = () => path.join(app.getPath('userData'), 'bin', 'cloudflared.exe');
 async function ensureCloudflared() {
   const f = cloudflaredPath();
@@ -1476,27 +1645,68 @@ async function ensureCloudflared() {
   fs.renameSync(f + '.tmp', f);
   return f;
 }
+const tunnelFile = () => path.join(app.getPath('userData'), 'tunnel.json');
+const tunnelLog = () => path.join(app.getPath('userData'), 'cloudflared.log');
+let tunnelWatch = null, tunnelStarting = false;
+function pidAlive(pid) { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+function isCloudflared(pid) {
+  return new Promise((resolve) => execFile('tasklist', ['/FI', `PID eq ${Number(pid)}`, '/FO', 'CSV', '/NH'], { windowsHide: true },
+    (err, out) => resolve(!err && /cloudflared/i.test(out || ''))));
+}
+function pushTunnel() { try { if (win && !win.isDestroyed()) win.webContents.send('remote:tunnel', tunnelUrl); } catch {} }
 async function startTunnel(port) {
   if (process.platform !== 'win32') { tunnelState = 'solo en Windows'; return; }
-  stopTunnel();
+  if (tunnelStarting) return;
+  tunnelStarting = true;
   try {
-    const exe = await ensureCloudflared();
-    tunnelState = 'conectando…';
-    tunnelProc = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { windowsHide: true });
-    const onData = (d) => {
-      const m = String(d).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-      if (m && m[0] !== tunnelUrl) { tunnelUrl = m[0]; tunnelState = 'activo'; log('INFO', `remoto: túnel ${tunnelUrl}`); if (win && !win.isDestroyed()) win.webContents.send('remote:tunnel', tunnelUrl); }
-    };
-    tunnelProc.stdout.on('data', onData);
-    tunnelProc.stderr.on('data', onData);
-    tunnelProc.on('exit', () => { tunnelProc = null; if (tunnelState === 'activo' || tunnelState === 'conectando…') tunnelState = 'se cortó'; });
+    // ¿quedó uno andando de antes (reinicio por actualización)? se reutiliza: mismo link
+    const old = readJson(tunnelFile(), {});
+    if (old.pid && old.port === port && old.url && pidAlive(old.pid) && (await isCloudflared(old.pid))) {
+      tunnelUrl = old.url; tunnelState = 'activo';
+      log('INFO', `remoto: túnel reutilizado ${tunnelUrl}`);
+    } else {
+      if (old.pid && pidAlive(old.pid) && (await isCloudflared(old.pid))) { try { process.kill(old.pid); } catch {} }
+      const exe = await ensureCloudflared();
+      tunnelState = 'conectando…'; tunnelUrl = '';
+      const fd = fs.openSync(tunnelLog(), 'w');
+      const proc = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { detached: true, stdio: ['ignore', fd, fd], windowsHide: true });
+      proc.unref();
+      fs.closeSync(fd);
+      writeJson(tunnelFile(), { pid: proc.pid, port, url: '' });
+      for (let i = 0; i < 90 && !tunnelUrl; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        let txt = '';
+        try { txt = fs.readFileSync(tunnelLog(), 'utf8'); } catch {}
+        const m = txt.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+        if (m) tunnelUrl = m[0];
+        if (!pidAlive(proc.pid)) break;
+      }
+      if (!tunnelUrl) { tunnelState = 'no se pudo conectar (se reintenta solo)'; log('WARN', 'remoto: túnel sin link'); }
+      else { tunnelState = 'activo'; writeJson(tunnelFile(), { pid: proc.pid, port, url: tunnelUrl }); log('INFO', `remoto: túnel ${tunnelUrl}`); }
+    }
+    pushTunnel();
   } catch (err) {
     tunnelState = 'error: ' + err.message;
     log('ERROR', 'remoto: túnel', err);
+  } finally {
+    tunnelStarting = false;
   }
+  // vigilante: si el túnel se cae, se levanta otro solo
+  if (!tunnelWatch) tunnelWatch = setInterval(() => {
+    const r = readSettings().remote || {};
+    if (!r.enabled || !r.tunnel) return;
+    const t = readJson(tunnelFile(), {});
+    if (!tunnelStarting && (!t.pid || !pidAlive(t.pid) || !tunnelUrl)) { log('WARN', 'remoto: túnel caído, reconectando'); startTunnel(Number(r.port) || 8765); }
+  }, 60000);
 }
-function stopTunnel() {
-  if (tunnelProc) { try { tunnelProc.kill(); } catch {} tunnelProc = null; }
+function killTunnel() {
+  if (tunnelWatch) { clearInterval(tunnelWatch); tunnelWatch = null; }
+  const t = readJson(tunnelFile(), {});
+  if (t.pid && pidAlive(t.pid)) {
+    if (process.platform === 'win32') execFile('taskkill', ['/PID', String(t.pid), '/F'], { windowsHide: true }, () => {});
+    else { try { process.kill(t.pid); } catch {} }
+  }
+  try { fs.unlinkSync(tunnelFile()); } catch {}
   tunnelUrl = ''; tunnelState = 'apagado';
 }
 app.on('will-quit', () => stopRemote());
