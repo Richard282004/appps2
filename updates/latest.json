@@ -1,6 +1,6 @@
 {
-  "version": "1.26.0",
-  "file": "app-1.26.0.asar",
-  "sha256": "40e3f75a21d03731f7a4eadaf1835e1a1d677cbddcaa7c5f9d1dcf3bb095ecfd",
-  "notes": "Avisos en el celular cuando termina de pasar los juegos. Instala la página en la pantalla de inicio y activa los avisos en la pestaña Pasar."
+  "version": "1.27.0",
+  "file": "app-1.27.0.asar",
+  "sha256": "b843506d11508e2d3fc765342d157c6ebebc46c3c9cfd36a18b59ceb6d5acfc2",
+  "notes": "Conexión con tu página Inicio: el link de OPL siempre actualizado ahí."
 }

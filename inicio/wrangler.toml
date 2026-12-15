@@ -1,0 +1,12 @@
+name = "inicio"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Guardado de las páginas (Durable Object con SQLite: no hay que crear nada a mano en Cloudflare)
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Store"]

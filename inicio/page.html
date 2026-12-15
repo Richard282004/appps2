@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<title>Inicio</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inicio">
+<style>
+:root { --bg:#111317; --panel:#181b21; --panel2:#1f232b; --line:#2a2f39; --text:#e8eaee; --muted:#8a93a3; --accent:#3d7bfd; --ok:#2fb67c; --warn:#e5a53a; --bad:#e5534b; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+input { font-size: 16px; width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; outline: none; }
+input:focus { border-color: var(--accent); }
+.hidden { display: none !important; }
+.wrap { max-width: 980px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 18px 60px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+header h1 { margin: 0; font-size: 26px; letter-spacing: -.3px; }
+header .sub { color: var(--muted); font-size: 13px; }
+header .grow { flex: 1; }
+.iconbtn { width: 42px; height: 42px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); display: grid; place-items: center; font-size: 18px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-weight: 600; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--bad); }
+.btn.full { width: 100%; }
+.search { margin-bottom: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 14px; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 18px 10px 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); text-decoration: none; color: inherit; transition: transform .12s, border-color .12s; }
+.tile:hover { border-color: #3a4150; transform: translateY(-2px); }
+.tile:active { transform: scale(.97); }
+.tile .ic { width: 58px; height: 58px; border-radius: 15px; overflow: hidden; display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #fff; background: var(--panel2); }
+.tile .ic img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.tile b { font-size: 14px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tile small { color: var(--muted); font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-title { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .7px; margin: 26px 2px 10px; }
+.opl { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; background: linear-gradient(135deg, rgba(61,123,253,.18), rgba(61,123,253,.04)); border: 1px solid rgba(61,123,253,.35); text-decoration: none; color: inherit; margin-bottom: 8px; }
+.opl .ic { width: 52px; height: 52px; border-radius: 14px; background: var(--accent); display: grid; place-items: center; font-size: 26px; flex: 0 0 auto; }
+.opl b { font-size: 16px; display: block; }
+.opl small { color: var(--muted); font-size: 12px; }
+.opl .go { margin-left: auto; font-size: 22px; color: var(--accent); }
+.empty { text-align: center; color: var(--muted); padding: 50px 20px; border: 1px dashed var(--line); border-radius: 16px; }
+.center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; width: 100%; max-width: 360px; }
+.card h2 { margin: 0 0 6px; font-size: 20px; }
+.card p { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+.card form > * + * { margin-top: 10px; }
+.msg { font-size: 13px; color: var(--bad); min-height: 18px; }
+/* opciones */
+.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: flex; justify-content: flex-end; }
+.sheet > div { width: min(560px, 100%); height: 100%; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: max(18px, env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom)); }
+.sheet h2 { margin: 0; font-size: 20px; }
+.sheet h3 { margin: 24px 0 10px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row > .grow { flex: 1; min-width: 0; }
+.item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); margin-bottom: 8px; }
+.item .ic { width: 38px; height: 38px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; font-weight: 700; color: #fff; flex: 0 0 auto; }
+.item .ic img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.item .txt { flex: 1; min-width: 0; }
+.item .txt b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .txt small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.item button { width: 34px; height: 34px; border-radius: 8px; background: var(--panel2); flex: 0 0 auto; }
+.form { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.form label { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+code.tok { display: block; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--accent); word-break: break-all; user-select: all; }
+.hint { color: var(--muted); font-size: 13px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 50; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); max-width: 90vw; }
+.toast.err { border-left-color: var(--bad); }
+</style>
+</head>
+<body>
+
+<section id="vAuth" class="center hidden">
+  <form class="card" id="authForm">
+    <h2 id="authTitle">Inicio</h2>
+    <p id="authSub">Entra con tu clave.</p>
+    <input type="password" id="authPass" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="Clave" required>
+    <input type="password" id="authPass2" class="hidden" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password" placeholder="Repite la clave">
+    <button class="btn primary full" type="submit" id="authBtn">Entrar</button>
+    <div class="msg" id="authMsg"></div>
+  </form>
+</section>
+
+<div id="vHub" class="wrap hidden">
+  <header>
+    <div class="grow">
+      <h1 id="hello">Inicio</h1>
+      <div class="sub" id="today"></div>
+    </div>
+    <button class="iconbtn" id="optBtn" title="Opciones" aria-label="Opciones">⚙</button>
+  </header>
+  <input class="search" type="search" id="q" placeholder="Buscar página…" aria-label="Buscar página">
+  <div id="oplBox"></div>
+  <div id="hub"></div>
+</div>
+
+<div class="sheet hidden" id="opt">
+  <div>
+    <div class="row"><h2 class="grow">Opciones</h2><button class="btn" id="optClose">Listo</button></div>
+
+    <h3>Agregar página</h3>
+    <form class="form" id="addForm">
+      <label>Link <input id="fUrl" type="url" inputmode="url" placeholder="https://mi-pagina.workers.dev" required></label>
+      <label>Nombre <input id="fName" placeholder="Se completa solo si lo dejas vacío"></label>
+      <label>Grupo (opcional) <input id="fGroup" placeholder="Ej: Clientes, Proyectos, Herramientas" list="groups"></label>
+      <label>Ícono (opcional) <input id="fIcon" type="url" inputmode="url" placeholder="Link de una imagen; si no, uso el favicon de la página"></label>
+      <datalist id="groups"></datalist>
+      <div class="row"><button class="btn primary grow" type="submit" id="fSave">Agregar</button><button class="btn hidden" type="button" id="fCancel">Cancelar</button></div>
+    </form>
+
+    <h3>Mis páginas</h3>
+    <div id="list"></div>
+
+    <h3>OPL Transfer</h3>
+    <p class="hint">Conecta la app del PC: cada vez que cambie su link de Cloudflare, aparece actualizado arriba de todo aquí en Inicio.</p>
+    <div id="tokBox"></div>
+    <button class="btn full" id="tokBtn">Generar código de conexión</button>
+
+    <h3>Seguridad</h3>
+    <form class="form" id="passForm">
+      <label>Clave actual <input type="password" id="pCur" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password"></label>
+      <label>Clave nueva (6 a 12 números) <input type="password" id="pNew" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password"></label>
+      <button class="btn" type="submit">Cambiar clave</button>
+    </form>
+    <div style="height:10px"></div>
+    <button class="btn danger full" id="logout">Cerrar sesión</button>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+const COLORS = ['#3d7bfd', '#2fb67c', '#e5a53a', '#e5534b', '#9b6bff', '#18a7b5', '#d4589b', '#7c8a2e'];
+const colorOf = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+let data = { pages: [], opl: null }, editing = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ini': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && j.error === 'login') { showAuth(false); throw new Error('login'); }
+  if (!r.ok && !j.error) j.error = `Error ${r.status}`;
+  return j;
+}
+function toast(t, err) { const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
+function iconHtml(p) {
+  const letter = esc((p.name || host(p.url)).trim().charAt(0).toUpperCase() || '?');
+  const src = p.icon || `/api/icon?u=${encodeURIComponent(p.url)}`;
+  return `<span class="ic" style="background:${colorOf(p.name || p.url)}"><img src="${esc(src)}" alt="" loading="lazy" data-l="${letter}"></span>`;
+}
+document.addEventListener('error', (e) => { const im = e.target; if (im.tagName === 'IMG' && im.dataset.l) im.replaceWith(Object.assign(document.createElement('span'), { textContent: im.dataset.l })); }, true);
+
+// ---------- entrar ----------
+let setupMode = false;
+function showAuth(setup) {
+  setupMode = setup;
+  $('vHub').classList.add('hidden'); $('opt').classList.add('hidden'); $('vAuth').classList.remove('hidden');
+  $('authTitle').textContent = setup ? 'Crea tu clave' : 'Inicio';
+  $('authSub').textContent = setup ? 'Es la primera vez: elige una clave de 6 a 12 números para entrar.' : 'Entra con tu clave.';
+  $('authPass2').classList.toggle('hidden', !setup);
+  $('authBtn').textContent = setup ? 'Crear y entrar' : 'Entrar';
+  $('authMsg').textContent = '';
+  setTimeout(() => $('authPass').focus(), 50);
+}
+$('authForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const pass = $('authPass').value;
+  if (setupMode && pass !== $('authPass2').value) { $('authMsg').textContent = 'Las claves no coinciden'; return; }
+  const r = await api(setupMode ? '/api/setup' : '/api/login', { password: pass });
+  if (r.error) { $('authMsg').textContent = r.error; return; }
+  $('authPass').value = ''; $('authPass2').value = '';
+  start();
+};
+
+// ---------- inicio ----------
+function greet() {
+  const h = new Date().getHours();
+  $('hello').textContent = h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+  $('today').textContent = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'recién'; if (m < 60) return `hace ${m} min`;
+  const h = Math.round(m / 60); if (h < 24) return `hace ${h} h`; return `hace ${Math.round(h / 24)} días`;
+}
+function render() {
+  const q = $('q').value.trim().toLowerCase();
+  const o = data.opl;
+  $('oplBox').innerHTML = o && (!q || 'opl transfer'.includes(q)) ? `<a class="opl" href="${esc(o.url)}">
+      <span class="ic">🎮</span><span><b>OPL Transfer</b><small>Link actualizado ${ago(o.at)}${o.version ? ' · v' + esc(o.version) : ''}</small></span><span class="go">→</span></a>` : '';
+  const pages = data.pages.filter((p) => !q || (p.name + ' ' + p.url + ' ' + p.group).toLowerCase().includes(q));
+  if (!data.pages.length) { $('hub').innerHTML = `<div class="empty">Todavía no hay páginas.<br><br><button class="btn primary" onclick="openOpt()">＋ Agregar la primera</button></div>`; return; }
+  const groups = [];
+  for (const p of pages) { const g = p.group || ''; let x = groups.find((y) => y.g === g); if (!x) groups.push((x = { g, items: [] })); x.items.push(p); }
+  groups.sort((a, b) => (a.g === '') - (b.g === '') || 0);
+  $('hub').innerHTML = groups.map((x) => `${x.g || groups.length > 1 ? `<div class="group-title">${esc(x.g || 'Otras')}</div>` : ''}<div class="grid">${x.items.map((p) =>
+    `<a class="tile" href="${esc(p.url)}" target="_blank" rel="noopener">${iconHtml(p)}<b>${esc(p.name)}</b><small>${esc(host(p.url))}</small></a>`).join('')}</div>`).join('')
+    || '<div class="empty">Nada coincide con la búsqueda.</div>';
+}
+$('q').oninput = render;
+
+// ---------- opciones ----------
+function openOpt() { $('opt').classList.remove('hidden'); renderList(); }
+$('optBtn').onclick = openOpt;
+$('optClose').onclick = () => { $('opt').classList.add('hidden'); render(); };
+$('opt').addEventListener('click', (e) => { if (e.target === $('opt')) $('optClose').click(); });
+function renderList() {
+  $('list').innerHTML = data.pages.map((p, i) => `<div class="item">${iconHtml(p)}<div class="txt"><b>${esc(p.name)}</b><small>${esc(p.group ? p.group + ' · ' : '')}${esc(host(p.url))}</small></div>
+    <button data-a="up" data-i="${i}" title="Subir" ${i ? '' : 'disabled'}>↑</button><button data-a="down" data-i="${i}" title="Bajar" ${i < data.pages.length - 1 ? '' : 'disabled'}>↓</button>
+    <button data-a="edit" data-i="${i}" title="Editar">✎</button><button data-a="del" data-i="${i}" title="Borrar">🗑</button></div>`).join('') || '<p class="hint">Aún no agregas páginas.</p>';
+  $('groups').innerHTML = [...new Set(data.pages.map((p) => p.group).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('');
+}
+async function savePages(pages, okMsg) {
+  const r = await api('/api/pages', { pages });
+  if (r.error) { toast(r.error, true); return false; }
+  data.pages = r.pages; renderList(); render(); if (okMsg) toast(okMsg); return true;
+}
+$('list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const i = Number(b.dataset.i), pages = data.pages.slice();
+  if (b.dataset.a === 'up' && i > 0) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; savePages(pages); }
+  if (b.dataset.a === 'down' && i < pages.length - 1) { [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]]; savePages(pages); }
+  if (b.dataset.a === 'del' && confirm(`¿Quitar "${pages[i].name}" de Inicio?`)) { pages.splice(i, 1); savePages(pages, 'Página quitada'); }
+  if (b.dataset.a === 'edit') {
+    editing = pages[i].id;
+    $('fUrl').value = pages[i].url; $('fName').value = pages[i].name; $('fGroup').value = pages[i].group || ''; $('fIcon').value = pages[i].icon || '';
+    $('fSave').textContent = 'Guardar cambios'; $('fCancel').classList.remove('hidden');
+    $('fUrl').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
+function resetForm() { editing = null; $('addForm').reset(); $('fSave').textContent = 'Agregar'; $('fCancel').classList.add('hidden'); }
+$('fCancel').onclick = resetForm;
+$('addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  let url = $('fUrl').value.trim();
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  const name = $('fName').value.trim() || host(url).split('.')[0].replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const item = { id: editing || undefined, url, name, group: $('fGroup').value.trim(), icon: $('fIcon').value.trim() };
+  const pages = editing ? data.pages.map((p) => (p.id === editing ? { ...p, ...item, id: editing } : p)) : [...data.pages, item];
+  if (await savePages(pages, editing ? 'Cambios guardados' : `"${name}" agregada`)) resetForm();
+};
+
+// conexión con OPL Transfer
+function renderTok(token) {
+  $('tokBox').innerHTML = token ? `<p class="hint">Pega estos dos datos en la app del PC: ⚙ → Celular → "Página Inicio".</p>
+    <p class="hint" style="margin:8px 0 4px">Link de Inicio</p><code class="tok">${esc(location.origin)}</code>
+    <p class="hint" style="margin:8px 0 4px">Código</p><code class="tok">${esc(token)}</code><div style="height:10px"></div>`
+    : data.hasToken ? '<p class="hint">✓ Ya hay un código. Si generas uno nuevo, el anterior deja de funcionar.</p>' : '';
+}
+$('tokBtn').onclick = async () => {
+  if (data.hasToken && !confirm('Generar un código nuevo desconecta la app del PC hasta que pegues el nuevo. ¿Seguir?')) return;
+  const r = await api('/api/token', {});
+  if (r.error) return toast(r.error, true);
+  data.hasToken = true; renderTok(r.token);
+};
+$('passForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await api('/api/password', { current: $('pCur').value, password: $('pNew').value });
+  if (r.error) return toast(r.error, true);
+  $('passForm').reset(); toast('Clave cambiada');
+};
+$('logout').onclick = async () => { await api('/api/logout', {}); showAuth(false); };
+
+async function start() {
+  const me = await (await fetch('/api/me', { cache: 'no-store' })).json();
+  if (!me.authed) return showAuth(me.setup);
+  data = await api('/api/data');
+  $('vAuth').classList.add('hidden'); $('vHub').classList.remove('hidden');
+  greet(); render(); renderTok(null);
+}
+start();
+setInterval(() => { if (!$('vHub').classList.contains('hidden')) api('/api/data').then((d) => { if (!d.error) { data = d; render(); } }).catch(() => {}); }, 60000);
+</script>
+</body>
+</html>

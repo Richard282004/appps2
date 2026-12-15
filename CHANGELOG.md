@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.27.0
+- Conexión con la página Inicio (⚙ → Celular → Página Inicio): la app le avisa su link de Cloudflare cada vez que cambia, así siempre entras a OPL desde Inicio aunque se reinicie el PC.
+
 ## 1.26.0
 - Avisos en el celular: cuando termina de pasar juegos (desde el PC o desde el celular) te llega una notificación, aunque tengas el teléfono bloqueado. Si algún juego falló, te dice cuál.
 - La página del celular se puede instalar como app ("Agregar a pantalla de inicio"), con su ícono.

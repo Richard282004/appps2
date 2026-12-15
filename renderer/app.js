@@ -1169,6 +1169,9 @@ async function remoteRender() {
   $('remDetail').textContent = r.running && r.tunnel && !r.tunnelUrl && r.tunnelDetail ? r.tunnelDetail : '';
   $('remRetry').classList.toggle('hidden', !(r.running && r.tunnel));
   $('navCelDot').className = 'dot ' + (r.running ? (r.tunnel && !r.tunnelUrl ? 'warn' : 'ok') : '');
+  $('hubState').textContent = r.hubLinked ? `${r.hubUrl} · ${r.hubState || 'conectada'}` : 'Conéctala para que tu link siempre esté actualizado en Inicio.';
+  $('hubBtn').textContent = r.hubLinked ? 'Cambiar' : 'Conectar';
+  if (!$('hubUrl').value) $('hubUrl').value = r.hubUrl;
 }
 async function remoteSet(o) {
   const r = await window.api.remoteSet(o);
@@ -1188,6 +1191,14 @@ $('remAwake').onchange = () => remoteSet({ keepAwake: $('remAwake').checked });
 $('remBoot').onchange = () => remoteSet({ startWithWindows: $('remBoot').checked });
 $('remCopy').onclick = () => { const t = $('remUrl').textContent; if (t.startsWith('http')) { navigator.clipboard.writeText(t); toast('Link copiado', 'ok'); } };
 $('remCopyLan').onclick = () => { const l = $('remLan').textContent; if (l.startsWith('http')) { navigator.clipboard.writeText(l); toast('Link de la WiFi copiado', 'ok'); } };
+$('hubBtn').onclick = () => $('hubForm').classList.toggle('hidden');
+$('hubSave').onclick = async () => {
+  const r = await window.api.remoteSet({ hubUrl: $('hubUrl').value, hubToken: $('hubToken').value });
+  if (r.error) { $('setMsg').textContent = r.error; return; }
+  $('setMsg').textContent = r.hubState && r.hubState.startsWith('✓') ? 'Inicio conectada: tu link ya aparece ahí.' : (r.hubState || 'Guardado');
+  $('hubToken').value = ''; $('hubForm').classList.add('hidden'); remoteRender();
+};
+$('hubOff').onclick = async () => { await window.api.remoteSet({ hubUrl: '', hubToken: '' }); $('hubUrl').value = ''; $('hubForm').classList.add('hidden'); remoteRender(); };
 $('remRetry').onclick = async () => { $('remUrl').textContent = 'reconectando…'; $('remDetail').textContent = ''; await window.api.remoteRetry(); remoteRender(); setTimeout(remoteRender, 5000); setTimeout(remoteRender, 15000); };
 window.api.onRemoteTunnel(() => { if (!$('settingsModal').classList.contains('hidden')) remoteRender(); });
 window.api.onRemoteChanged(async () => {

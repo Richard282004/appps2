@@ -1798,7 +1798,23 @@ function isCloudflared(pid) {
   return new Promise((resolve) => execFile('tasklist', ['/FI', `PID eq ${Number(pid)}`, '/FO', 'CSV', '/NH'], { windowsHide: true },
     (err, out) => resolve(!err && /cloudflared/i.test(out || ''))));
 }
-function pushTunnel() { try { if (win && !win.isDestroyed()) win.webContents.send('remote:tunnel', tunnelUrl); } catch {} }
+function pushTunnel() { try { if (win && !win.isDestroyed()) win.webContents.send('remote:tunnel', tunnelUrl); } catch {} reportHub(); }
+// avisar el link actual a la página Inicio (si está conectada), así siempre se entra desde ahí aunque cambie
+let hubState = '';
+async function reportHub() {
+  const r = readSettings().remote || {};
+  if (!r.hubUrl || !r.hubToken) { hubState = ''; return; }
+  if (!tunnelUrl) { hubState = 'esperando el link del túnel…'; return; }
+  try {
+    const res = await net.fetch(`${r.hubUrl.replace(/\/+$/, '')}/api/opl`, {
+      method: 'POST', headers: { Authorization: `Bearer ${r.hubToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: tunnelUrl, version: APP_VERSION }),
+    });
+    hubState = res.ok ? `✓ conectada (link enviado ${new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })})` : res.status === 401 ? '✕ el código no es válido' : `✕ error ${res.status}`;
+  } catch (err) { hubState = '✕ no se pudo conectar: ' + err.message; }
+  if (!/^✓/.test(hubState)) log('WARN', `página Inicio: ${hubState}`);
+}
+setInterval(reportHub, 30 * 60 * 1000);
 async function startTunnel(port) {
   if (process.platform !== 'win32') { tunnelState = 'solo en Windows'; return; }
   if (tunnelStarting) return;
@@ -1863,7 +1879,7 @@ app.on('will-quit', () => stopRemote());
 ipcMain.handle('remote:status', () => {
   const r = readSettings().remote || {};
   const port = Number(r.port) || 8765;
-  return { enabled: !!r.enabled, hasPass: !!r.passHash, port, running: !!remoteServer, urls: lanUrls(port), tunnel: !!r.tunnel, tunnelUrl, tunnelState, tunnelDetail, keepAwake: r.keepAwake !== false, startWithWindows: !!r.startWithWindows };
+  return { hubUrl: r.hubUrl || '', hubLinked: !!(r.hubUrl && r.hubToken), hubState, enabled: !!r.enabled, hasPass: !!r.passHash, port, running: !!remoteServer, urls: lanUrls(port), tunnel: !!r.tunnel, tunnelUrl, tunnelState, tunnelDetail, keepAwake: r.keepAwake !== false, startWithWindows: !!r.startWithWindows };
 });
 ipcMain.handle('remote:retry', async () => {
   const r = readSettings().remote || {};
@@ -1881,6 +1897,16 @@ ipcMain.handle('remote:set', async (_e, opts) => {
     remoteSessions.clear(); // cambia la clave: se cierran las sesiones abiertas
   }
   for (const k of ['enabled', 'tunnel', 'keepAwake']) if (k in opts) r[k] = !!opts[k];
+  if ('hubUrl' in opts) {
+    let u = String(opts.hubUrl || '').trim();
+    if (u && !/^https:\/\//i.test(u)) u = 'https://' + u.replace(/^http:\/\//i, '');
+    try { r.hubUrl = u ? new URL(u).origin : ''; } catch { return { error: 'El link de Inicio no es válido.' }; }
+    r.hubToken = String(opts.hubToken || '').trim();
+    if (r.hubUrl && !/^[a-f0-9]{48}$/.test(r.hubToken)) return { error: 'El código debe ser el que te dio Inicio (48 letras y números).' };
+    writeJson(settingsFile(), { ...st, remote: r });
+    await reportHub();
+    return { ok: true, hubState };
+  }
   if ('port' in opts) r.port = Math.min(65000, Math.max(1024, Number(opts.port) || 8765));
   if (r.enabled && !r.passHash) return { error: 'Primero pon una clave.' };
   if ('startWithWindows' in opts) {

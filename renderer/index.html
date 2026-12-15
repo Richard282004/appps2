@@ -191,6 +191,17 @@
             <small class="err" id="remDetail"></small>
           </div>
           <div class="set-row">
+            <div><b>Página Inicio</b><small id="hubState">Conéctala para que tu link siempre esté actualizado en Inicio.</small></div>
+            <button class="ghost" id="hubBtn">Conectar</button>
+          </div>
+          <div class="set-link hidden" id="hubForm">
+            <small>Link de Inicio</small>
+            <input id="hubUrl" placeholder="https://inicio.tu-cuenta.workers.dev" style="background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--text);font:inherit" />
+            <small>Código (en Inicio: ⚙ → OPL Transfer → Generar código)</small>
+            <input id="hubToken" placeholder="Código de conexión" style="background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--text);font:13px Consolas,monospace" />
+            <div class="inline"><button class="ghost" id="hubSave">Guardar</button><button class="ghost" id="hubOff">Desconectar</button></div>
+          </div>
+          <div class="set-row">
             <div><b>No suspender el PC</b><small>La pantalla se puede apagar, pero el PC sigue atento al celular.</small></div>
             <label class="switch"><input type="checkbox" id="remAwake" /><span></span></label>
           </div>
