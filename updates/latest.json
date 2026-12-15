@@ -1,6 +1,6 @@
 {
-  "version": "1.20.1",
-  "file": "app-1.20.1.asar",
-  "sha256": "42a322c7e14457994a45f958e88e11f1f02730258c3e0ccd1837aafa4296163d",
-  "notes": "La app vuelve a abrir sola como administrador (también después de actualizarse), así formatear desde el celular no pide permiso en Windows."
+  "version": "1.20.2",
+  "file": "app-1.20.2.asar",
+  "sha256": "928865dc5e6f9e806978a45d3ae16a1091e89bf884d958201a2447c7a6e82d33",
+  "notes": "Las copias lanzadas desde el celular ahora también se ven en el PC, con progreso y botón Cancelar."
 }

@@ -1015,6 +1015,29 @@ window.api.onProgress((d) => {
   const eta = d.eta == null ? '' : d.eta >= 60 ? ` · quedan ~${Math.round(d.eta / 60)} min` : ` · quedan ~${d.eta} s`;
   $('pAllMeta').textContent = `Total: ${Math.round(d.overall * 100)}%${eta}`;
 });
+// copia lanzada desde el celular: mostrarla también aquí, con el mismo progreso y el botón cancelar
+window.api.onRemoteTransfer((d) => {
+  if (d.phase === 'start') {
+    $('overlay').classList.remove('hidden');
+    $('pTitle').textContent = `📱 Copiando desde el celular${d.client ? ' · ' + d.client : ''} → ${d.target}`;
+    $('pName').textContent = ''; $('pFile').style.width = '0'; $('pAll').style.width = '0'; $('pMeta').textContent = ''; $('pAllMeta').textContent = '';
+    $('pResults').innerHTML = `<div class="pending">Van al pendrive (${d.items.length}):</div>` +
+      d.items.map((g, i) => `<div class="pending">${i + 1}. ${esc(g.name)}</div>`).join('');
+    $('orderBox').classList.add('hidden');
+    $('cancelBtn').classList.remove('hidden');
+    $('closeBtn').classList.add('hidden');
+    return;
+  }
+  $('cancelBtn').classList.add('hidden');
+  $('closeBtn').classList.remove('hidden');
+  if (d.error) { $('pTitle').textContent = '📱 No se pudo copiar'; $('pResults').innerHTML = `<div class="bad">${esc(d.error)}</div>`; return; }
+  const ok = d.results.filter((x) => x.status === 'ok').length;
+  $('pTitle').textContent = `📱 Listo: ${ok} de ${d.results.length} juegos copiados desde el celular`;
+  $('pResults').innerHTML = d.results.map((x) => x.status === 'ok'
+    ? `<div class="ok">✓ ${esc(x.name)} → ${esc(x.dest)}</div>`
+    : `<div class="bad">✕ ${esc(x.name)}: ${esc(x.status)}</div>`).join('') + '<div class="pending">El pedido quedó guardado en 🧾 Pedidos.</div>';
+  refreshUsb(); loadStats();
+});
 $('cancelBtn').onclick = () => { window.api.cancelTransfer(); $('pTitle').textContent = 'Cancelando…'; };
 $('closeBtn').onclick = () => { $('overlay').classList.add('hidden'); refreshUsb(); };
 

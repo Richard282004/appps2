@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.20.2
+- Cuando pasas juegos desde el celular, la ventana del PC también muestra la copia: la lista, el progreso en vivo, el botón Cancelar y el resultado al terminar. El espacio del pendrive se actualiza solo.
+- No se pueden lanzar dos copias a la vez (una desde el PC y otra desde el celular).
+
 ## 1.20.1
 - Con "Abrir siempre como administrador" activo, la app se vuelve a abrir sola como administrador si partió normal (después de actualizarse, desde el menú Inicio o al prender el PC). Así formatear desde el celular no pide permiso en Windows.
 - Las actualizaciones reinician la app como administrador cuando esa opción está activa.

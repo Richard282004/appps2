@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('api', {
   remoteStatus: () => ipcRenderer.invoke('remote:status'),
   remoteSet: (o) => ipcRenderer.invoke('remote:set', o),
   onRemoteChanged: (cb) => ipcRenderer.on('remote:changed', () => cb()),
+  onRemoteTransfer: (cb) => ipcRenderer.on('remote:transfer', (_e, d) => cb(d)),
   onRemoteTunnel: (cb) => ipcRenderer.on('remote:tunnel', (_e, u) => cb(u)),
   kitStatus: (dir) => ipcRenderer.invoke('kit:status', dir),
   kitPick: () => ipcRenderer.invoke('kit:pick'),

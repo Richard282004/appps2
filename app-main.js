@@ -310,6 +310,7 @@ ipcMain.handle('covers:download', async (_e, ids, oplRoot) => {
 });
 
 ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
+  if (transferring) return { error: 'Ya hay una copia en curso (puede ser una lanzada desde el celular). Espera a que termine.' };
   cancelRequested = false;
   try { await prepareUsb(oplRoot); } catch {}
   const fsType = await getFileSystem(oplRoot);
@@ -1298,7 +1299,7 @@ function authed(req) {
   return true;
 }
 const call = (name, ...args) => ipcHandlers[name]({ remote: true }, ...args);
-const notifyDesktop = () => { if (win && !win.isDestroyed()) win.webContents.send('remote:changed'); };
+const notifyDesktop = () => { try { if (win && !win.isDestroyed()) win.webContents.send('remote:changed'); } catch {} };
 
 const STATIC = {
   '/': ['remote.html', 'text/html; charset=utf-8'],
@@ -1392,8 +1393,12 @@ async function handleRemote(req, res) {
       if (!items.length) return sendJson(res, 400, { error: 'No hay juegos válidos marcados' });
       Object.assign(remoteJob, { running: true, results: null, error: null, client: String(client || '').slice(0, 60), items, startedAt: Date.now() });
       remoteLive.progress = null;
+      const toDesktop = (d) => { try { if (win && !win.isDestroyed()) win.webContents.send('remote:transfer', d); } catch {} };
+      // la ventana del PC muestra la misma copia que se lanzó desde el celular
+      toDesktop({ phase: 'start', client: remoteJob.client, target: st.oplRoot, items: items.map((i) => ({ name: cleanName(i.name), path: i.path })) });
       call('transfer:start', items, st.oplRoot, { downloadCovers: st.downloadCovers !== false }).then(async (r) => {
         remoteJob.running = false;
+        toDesktop({ phase: 'end', error: r.error || null, results: r.results || null });
         if (r.error) { remoteJob.error = r.error; return; }
         remoteJob.results = r.results;
         const done = items.filter((_, i) => r.results[i] && r.results[i].status === 'ok');
@@ -1404,7 +1409,7 @@ async function handleRemote(req, res) {
           });
         }
         notifyDesktop();
-      }).catch((e) => { remoteJob.running = false; remoteJob.error = e.message; });
+      }).catch((e) => { remoteJob.running = false; remoteJob.error = e.message; log('ERROR', 'remoto: copia', e); });
       log('INFO', `remoto: copia iniciada (${items.length} juegos) → ${st.oplRoot}`);
       return sendJson(res, 200, { ok: true, count: items.length });
     }
