@@ -1,6 +1,6 @@
 {
-  "version": "1.23.1",
-  "file": "app-1.23.1.asar",
-  "sha256": "b76795b64d9c68dc381d2d3536d7cda5622d07f5cebfe043af1d585592ed8d92",
-  "notes": "Botón para copiar la lista marcada y confirmarla con el cliente antes de pasar (PC y celular)."
+  "version": "1.23.2",
+  "file": "app-1.23.2.asar",
+  "sha256": "785cb91d036e08424a14beca8b86742eaf5f78df8d45608a1e274172bed54679",
+  "notes": "Arreglado: la app se cerraba sola al actualizarse y no volvía; ya no se borra el juego en curso al mirar el pendrive; formatear reintenta solo."
 }

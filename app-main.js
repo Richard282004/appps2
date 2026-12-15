@@ -225,7 +225,8 @@ ipcMain.handle('usb:info', async (_e, oplRoot) => {
     const dir = path.join(oplRoot, sub);
     let files = [];
     try { files = await fsp.readdir(dir); } catch {}
-    for (const f of files.filter((x) => x.endsWith('.part'))) {
+    // restos de copias cortadas (nunca mientras se está copiando: ese .part es el juego en curso)
+    for (const f of transferring ? [] : files.filter((x) => x.endsWith('.part'))) {
       try { await fsp.unlink(path.join(dir, f)); log('INFO', `borrado resto de copia cortada: ${sub}\\${f}`); } catch {}
     }
     for (const f of files) {
@@ -242,7 +243,7 @@ ipcMain.handle('usb:info', async (_e, oplRoot) => {
   try {
     const pops = path.join(oplRoot, 'POPS');
     const files = await fsp.readdir(pops);
-    for (const f of files.filter((x) => /\.VCD\.part$/i.test(x))) { try { await fsp.unlink(path.join(pops, f)); } catch {} }
+    for (const f of transferring ? [] : files.filter((x) => /\.VCD\.part$/i.test(x))) { try { await fsp.unlink(path.join(pops, f)); } catch {} }
     for (const f of files) {
       if (!/\.VCD$/i.test(f)) continue;
       const base = f.slice(0, -4);
@@ -622,11 +623,20 @@ async function formatDisk(_e, number, expectedSize, rawLabel, mode = 'ps2') {
       if (await isAdmin()) {
         // la app ya corre como administrador: diskpart directo, sin aviso de Windows
         // diskpart directo (sin cmd /c: Node escapa las comillas de una forma que cmd no entiende)
-        await new Promise((resolve, reject) => execFile('diskpart.exe', ['/s', script],
+        const runDp = () => new Promise((resolve, reject) => execFile('diskpart.exe', ['/s', script],
           { windowsHide: true, timeout: 5 * 60 * 1000, encoding: 'latin1', maxBuffer: 4 * 1024 * 1024 }, (err, so, se) => {
             try { fs.writeFileSync(out, `${so || ''}${se || ''}`, 'latin1'); } catch {}
             return err ? reject(err) : resolve();
           }));
+        // a veces Windows responde "Error del Servicio de disco virtual" al primer intento (el pendrive recién
+        // conectado o todavía montado): se espera un poco y se repite, hasta 3 veces
+        for (let i = 1; ; i++) {
+          try { await runDp(); break; } catch (err) {
+            if (i >= 3) throw err;
+            log('WARN', `diskpart falló (intento ${i}), reintentando`);
+            await new Promise((r) => setTimeout(r, 3000));
+          }
+        }
       } else if (await formatTaskExists()) {
         // tarea de Windows ya autorizada: formatea como administrador sin mostrar ningún aviso
         const r = await runFormatTask(number, disk.size, label);
@@ -705,7 +715,7 @@ const formatScriptPath = () => path.join(formatDir(), 'formatear.ps1');
 const formatReq = () => path.join(app.getPath('userData'), 'format-request.json');
 const formatRes = () => path.join(app.getPath('userData'), 'format-result.json');
 function formatScript() {
-  return `# OPL Transfer formateador v2
+  return `# OPL Transfer formateador v3
 $ErrorActionPreference = 'Stop'
 $req = ${psq(formatReq())}
 $res = ${psq(formatRes())}
@@ -726,7 +736,12 @@ try {
   if (-not $label) { $label = 'PS2' }
   $dp = Join-Path $env:TEMP ("opl-dp-" + $n + ".txt")
   @("select disk $n", 'attributes disk clear readonly noerr', 'online disk noerr', 'clean', 'convert mbr', 'create partition primary', "format fs=exfat label=""$label"" quick", 'assign', 'exit') | Set-Content -Path $dp -Encoding ASCII
-  $log = & diskpart.exe /s $dp 2>&1 | Out-String
+  $log = ''
+  for ($i = 1; $i -le 3; $i++) {
+    $log = & diskpart.exe /s $dp 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0) { break }
+    Start-Sleep -Seconds 3
+  }
   Remove-Item -Path $dp -Force -ErrorAction SilentlyContinue
   Done @{ id = $id; ok = $true; log = $log }
 } catch { Done @{ id = $id; ok = $false; error = $_.Exception.Message } }
@@ -1356,6 +1371,17 @@ async function autoUpdateTick() {
 
 // reiniciar la app: por la tarea de administrador si existe (así sigue como administrador), si no, normal
 async function restartApp() {
+  // ya como administrador: reabrir directo hereda los permisos (la tarea de Windows ignora un segundo
+  // arranque mientras la app actual, lanzada por esa misma tarea, sigue viva → la app se cerraba y no volvía)
+  if (process.platform === 'win32' && (await isAdmin())) {
+    relaunching = true;
+    stopRemote();
+    app.releaseSingleInstanceLock();
+    log('INFO', 'reabriendo (ya como administrador)');
+    app.relaunch();
+    app.exit(0);
+    return;
+  }
   if (process.platform === 'win32' && (await taskExists())) {
     relaunching = true;
     stopRemote();
@@ -1418,7 +1444,7 @@ ipcMain.handle('admin:enable', async () => {
     await runElevatedScript([
       `$a = New-ScheduledTaskAction -Execute ${psq(process.execPath)} -WorkingDirectory ${psq(path.dirname(process.execPath))}`,
       `$p = New-ScheduledTaskPrincipal -UserId ${psq(`${process.env.USERDOMAIN}\\${process.env.USERNAME}`)} -LogonType Interactive -RunLevel Highest`,
-      `$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew`,
+      `$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel`,
       `Register-ScheduledTask -TaskName ${psq(ADMIN_TASK)} -Action $a -Principal $p -Settings $s -Force | Out-Null`,
       formatInstallBody(),
     ].join('\r\n'));

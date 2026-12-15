@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.23.2
+- Arreglado: al actualizarse sola la app se cerraba y no volvía a abrir (Windows ignoraba el reinicio por la tarea de administrador). Ahora se reabre directo, ya como administrador.
+- Arreglado: si mirabas el pendrive (desde el PC o el celular) mientras se copiaba, la app borraba el juego que se estaba copiando creyendo que era un resto de copia cortada.
+- Formatear reintenta solo hasta 3 veces cuando Windows responde "Error del Servicio de disco virtual".
+
 ## 1.23.1
 - Botón "📋 Copiar lista para confirmar" bajo "Pasar juegos": copia lo marcado (antes de pasar) para mandárselo al cliente por WhatsApp y que confirme.
 - En el celular, la pestaña Pasar parte con "1 · Confirma con el cliente" y después "2 · Pasar juegos". El mensaje termina con "¿Está bien la lista? Confírmame y te los paso".
