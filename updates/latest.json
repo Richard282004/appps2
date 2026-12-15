@@ -1,6 +1,6 @@
 {
-  "version": "1.21.0",
-  "file": "app-1.21.0.asar",
-  "sha256": "dd7f2d96784c95a1fe4cfdfc941b5e6ab0ec977cdbd708aa56aea1f355e1615c",
-  "notes": "Formatear sin avisos de Windows (también desde el celular), actualización totalmente automática y link del celular que no cambia al actualizar."
+  "version": "1.21.1",
+  "file": "app-1.21.1.asar",
+  "sha256": "62e603c08f26942d2a336606c48ae5c35855144f5ec516784c1f703cc9c48011",
+  "notes": "Clave numérica en el celular (teclado de números) y arreglo de la pantalla de entrada en iPhone."
 }

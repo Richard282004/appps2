@@ -1139,9 +1139,10 @@ async function remoteSet(o) {
   await remoteRender();
   if (o.tunnel) setTimeout(remoteRender, 4000), setTimeout(remoteRender, 12000);
 }
+$('remPass').oninput = () => { $('remPass').value = $('remPass').value.replace(/\D/g, '').slice(0, 12); };
 $('remPassBtn').onclick = async () => {
   const p = $('remPass').value;
-  if (p.length < 6) { $('setMsg').textContent = 'La clave debe tener al menos 6 caracteres.'; return; }
+  if (!/^\d{6,12}$/.test(p)) { $('setMsg').textContent = 'La clave debe ser solo números, de 6 a 12 dígitos (para el teclado numérico del celular).'; return; }
   await remoteSet({ password: p }); $('remPass').value = ''; $('setMsg').textContent = 'Clave guardada.';
 };
 $('remOn').onchange = () => remoteSet({ enabled: $('remOn').checked });

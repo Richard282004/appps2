@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.21.1
+- La clave del celular es numérica: en el teléfono aparece el teclado de números.
+- En iPhone la pantalla de entrada ya no se agranda ni se corre hacia el lado al tocar el campo de la clave.
+
 ## 1.21.0
 - Formatear sin avisos de Windows: la app instala un formateador autorizado (una tarea de Windows) que formatea como administrador sin preguntar, desde el PC o desde el celular. Solo acepta pendrives USB, nunca el disco del sistema.
 - Si aún no hay permiso de administrador, desde el celular un pendrive que ya está en exFAT se vacía (borra todos los juegos y deja las carpetas de OPL) en vez de quedarse esperando.
