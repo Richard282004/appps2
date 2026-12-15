@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.25.1
+- Las actualizaciones nuevas se detectan al instante (antes GitHub podía tardar hasta 5 minutos en mostrarlas, por eso a veces "no aparecía").
+- Busca actualización a los 6 segundos de abrir la app (antes 20).
+
 ## 1.25.0
 - Segunda actualización de prueba del aviso grande con cuenta regresiva.
 

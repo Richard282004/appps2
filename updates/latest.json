@@ -1,6 +1,6 @@
 {
-  "version": "1.25.0",
-  "file": "app-1.25.0.asar",
-  "sha256": "31ec9da6875ea00acd6810a9aeebbd391fbac3261477e934f638b4df8ed9954f",
-  "notes": "Versión 1.25 de prueba: el aviso grande y el reinicio automático funcionan 👍"
+  "version": "1.25.1",
+  "file": "app-1.25.1.asar",
+  "sha256": "cd631e7ef03622082919c589194d76341f2f179ea05987d33ae4bb1505081835",
+  "notes": "Ahora las actualizaciones se detectan al instante y a los 6 segundos de abrir la app."
 }

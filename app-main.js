@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
   createWindow();
   try { startRemote(); } catch (e) { log('ERROR', 'remoto: inicio', e); }
   setTimeout(() => autoSetup().catch((e) => log('WARN', 'configuración automática', e)), 3000);
-  setTimeout(autoUpdateTick, 20000);
+  setTimeout(autoUpdateTick, 6000);
   setInterval(autoUpdateTick, 10 * 60 * 1000);
   win.on('close', (e) => {
     if (!transferring) return;
@@ -473,10 +473,20 @@ function newer(a, b) {
   return false;
 }
 
-async function checkUpdate() {
+// raw.githubusercontent guarda en caché hasta 5 min (por eso una versión recién publicada no aparecía):
+// primero se pregunta a la API de GitHub, que responde al instante; si falla, al raw
+async function fetchLatestInfo() {
+  try {
+    const res = await net.fetch(`https://api.github.com/repos/Richard282004/appps2/contents/updates/latest.json?ref=main&t=${Date.now()}`,
+      { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw+json', 'User-Agent': 'OPL-Transfer' } });
+    if (res.ok) return await res.json();
+  } catch {}
   const res = await net.fetch(`${UPDATE_BASE}/latest.json?t=${Date.now()}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`No pude revisar actualizaciones (HTTP ${res.status})`);
-  const info = await res.json();
+  return res.json();
+}
+async function checkUpdate() {
+  const info = await fetchLatestInfo();
   return { current: APP_VERSION, latest: info.version, notes: info.notes || '', available: newer(info.version, APP_VERSION), info };
 }
 
@@ -1349,7 +1359,7 @@ async function autoUpdateTick() {
   try {
     if (!pendingUpdate) {
       const c = await checkUpdate();
-      if (!c.available) return;
+      if (!c.available) { log('INFO', `buscar actualización: al día (última ${c.latest})`); return; }
       pendingNotes = c.notes || '';
       log('INFO', `actualización automática: ${c.latest}`);
       try { if (win && !win.isDestroyed()) win.webContents.send('update:auto', { phase: 'download', version: c.latest }); } catch {}
