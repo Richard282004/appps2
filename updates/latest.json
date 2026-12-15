@@ -1,6 +1,6 @@
 {
-  "version": "1.22.1",
-  "file": "app-1.22.1.asar",
-  "sha256": "8f0988097d552cf4a842ecd0d5382795144e2d9294574c778dc9fd91c93b429b",
-  "notes": "Formatear desde el celular sí o sí (si falla, vacía el pendrive), motivo exacto del error y registro del PC visible desde el celular."
+  "version": "1.22.2",
+  "file": "app-1.22.2.asar",
+  "sha256": "853c8cb97abb260894bceaeaa64b5f34021020a261c8b6c25acf1ae9ab7328c8",
+  "notes": "Arreglado: formatear como administrador no borraba nada y decía 'listo'. Ahora formatea de verdad y lo comprueba."
 }

@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.22.2
+- Arreglado: con la app como administrador, formatear no hacía nada (diskpart no llegaba a correr por un error de comillas) y aun así decía "pendrive listo". Ahora diskpart corre directo.
+- Después de formatear se comprueba que el pendrive de verdad quedó vacío; si siguen los juegos avisa el error (y desde el celular lo vacía igual).
+
 ## 1.22.1
 - Formatear desde el celular queda listo sí o sí: si el formateo completo falla y el pendrive sigue en exFAT, se vacía (borra todo y deja las carpetas de OPL).
 - El celular muestra el motivo exacto cuando algo falla, y en la pestaña Pendrive hay un botón "Ver registro" con lo último que pasó en el PC.

@@ -616,8 +616,12 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
     try {
       if (await isAdmin()) {
         // la app ya corre como administrador: diskpart directo, sin aviso de Windows
-        await new Promise((resolve, reject) => execFile('cmd.exe', ['/c', `diskpart /s "${script}" > "${out}" 2>&1`],
-          { windowsHide: true, timeout: 5 * 60 * 1000 }, (err) => (err ? reject(err) : resolve())));
+        // diskpart directo (sin cmd /c: Node escapa las comillas de una forma que cmd no entiende)
+        await new Promise((resolve, reject) => execFile('diskpart.exe', ['/s', script],
+          { windowsHide: true, timeout: 5 * 60 * 1000, encoding: 'latin1', maxBuffer: 4 * 1024 * 1024 }, (err, so, se) => {
+            try { fs.writeFileSync(out, `${so || ''}${se || ''}`, 'latin1'); } catch {}
+            return err ? reject(err) : resolve();
+          }));
       } else if (await formatTaskExists()) {
         // tarea de Windows ya autorizada: formatea como administrador sin mostrar ningún aviso
         const r = await runFormatTask(number, disk.size, label);
@@ -652,6 +656,14 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
       return { error: `Windows no confirmó el formato${why ? ': ' + why.trim() : ''}.` };
     }
     const root = `${after.letters[0]}\\`;
+    // comprobar que de verdad quedó vacío (si diskpart no corrió, el pendrive sigue igual con sus juegos)
+    let left = [];
+    try { left = (await fsp.readdir(root)).filter((n) => !/^(System Volume Information|\$RECYCLE\.BIN)$/i.test(n)); } catch {}
+    const hasGames = left.some((n) => /^(DVD|CD|POPS)$/i.test(n) && (() => { try { return fs.readdirSync(path.join(root, n)).some((f) => /\.(iso|vcd)$/i.test(f)); } catch { return false; } })());
+    if (hasGames || left.some((n) => /\.(iso|vcd|bin)$/i.test(n))) {
+      log('ERROR', 'diskpart no borró el pendrive', dpLog);
+      return { error: 'Windows no formateó el pendrive (siguen los juegos).' };
+    }
     for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
     log('INFO', `pendrive listo en ${root}`);
     return { ok: true, root, label };
