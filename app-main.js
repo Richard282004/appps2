@@ -77,10 +77,15 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 let transferring = false;
-app.whenReady().then(() => {
+let relaunching = false;
+app.whenReady().then(async () => {
+  // con "Abrir siempre como administrador" activo, si la app partió normal (al actualizarse, desde el menú
+  // Inicio o al prender el PC) se vuelve a abrir sola como administrador, sin aviso de Windows
+  try { if (await elevateIfNeeded()) return; } catch (e) { log('WARN', 'auto-administrador', e); }
   log('INFO', `inicio v${APP_VERSION}${global.__appRoot !== global.__bundledRoot ? ' (actualización)' : ''}`);
   if (global.__updateLoadError) log('ERROR', 'la actualización no cargó, se usó la versión incluida', global.__updateLoadError);
   createWindow();
+  try { startRemote(); } catch (e) { log('ERROR', 'remoto: inicio', e); }
   win.on('close', (e) => {
     if (!transferring) return;
     const r = dialog.showMessageBoxSync(win, {
@@ -499,16 +504,14 @@ ipcMain.handle('update:download', async () => {
     return { ok: true, version: c.latest };
   } catch (err) { return { error: err.message }; }
 });
-ipcMain.handle('update:install', () => {
+ipcMain.handle('update:install', async () => {
   if (!pendingUpdate) return { error: 'No hay actualización descargada.' };
-  app.relaunch();
-  app.exit(0);
+  await restartApp();
   return { ok: true };
 });
-ipcMain.handle('update:reset', () => {
+ipcMain.handle('update:reset', async () => {
   try { ofs.rmSync(updatesDir(), { recursive: true, force: true }); } catch {}
-  app.relaunch();
-  app.exit(0);
+  await restartApp();
 });
 ipcMain.handle('update:status', () => ({
   version: APP_VERSION,
@@ -1150,6 +1153,34 @@ function isAdmin() {
   if (adminCache !== null) return Promise.resolve(adminCache);
   return new Promise((resolve) => execFile('net', ['session'], { windowsHide: true }, (err) => resolve((adminCache = !err))));
 }
+// reiniciar la app: por la tarea de administrador si existe (así sigue como administrador), si no, normal
+async function restartApp() {
+  if (process.platform === 'win32' && (await taskExists())) {
+    relaunching = true;
+    stopRemote();
+    app.releaseSingleInstanceLock();
+    execFile('schtasks', ['/run', '/tn', ADMIN_TASK], { windowsHide: true }, (err) => {
+      if (err) app.relaunch();
+      setTimeout(() => app.exit(0), 300);
+    });
+    return;
+  }
+  app.relaunch();
+  app.exit(0);
+}
+async function elevateIfNeeded() {
+  if (process.platform !== 'win32' || (await isAdmin()) || !(await taskExists())) return false;
+  // protección: si hace menos de 1 minuto ya se intentó, no volver a intentarlo (evita un ciclo)
+  const mark = path.join(app.getPath('userData'), 'elevate-try.txt');
+  try { if (Date.now() - fs.statSync(mark).mtimeMs < 60000) return false; } catch {}
+  fs.writeFileSync(mark, String(Date.now()));
+  log('INFO', 'abriendo de nuevo como administrador (tarea programada)');
+  relaunching = true;
+  app.releaseSingleInstanceLock();
+  await new Promise((resolve) => execFile('schtasks', ['/run', '/tn', ADMIN_TASK], { windowsHide: true }, () => resolve()));
+  setTimeout(() => app.exit(0), 300);
+  return true;
+}
 function taskExists() {
   return new Promise((resolve) => execFile('schtasks', ['/query', '/tn', ADMIN_TASK], { windowsHide: true }, (err) => resolve(!err)));
 }
@@ -1343,6 +1374,11 @@ async function handleRemote(req, res) {
     if (p === '/api/disks') return sendJson(res, 200, await call('disks:list'));
     if (p === '/api/format' && req.method === 'POST') {
       const { number, size, label } = await readBody(req);
+      if (process.platform === 'win32' && !(await isAdmin())) {
+        return sendJson(res, 200, { error: (await taskExists())
+          ? 'La app no quedó como administrador. En el PC ciérrala y ábrela con el acceso directo del escritorio.'
+          : 'Para formatear desde el celular, activa en el PC: ⚙ → "Abrir siempre como administrador".' });
+      }
       const r = await call('disks:format', Number(number), Number(size), String(label || 'PS2'));
       if (r.ok) { writeJson(settingsFile(), { ...readSettings(), oplRoot: r.root }); notifyDesktop(); }
       return sendJson(res, 200, r);
@@ -1403,7 +1439,12 @@ function startRemote() {
   if (!r.enabled || !r.passHash) return { ok: false };
   const port = Number(r.port) || 8765;
   remoteServer = http.createServer((req, res) => { handleRemote(req, res); });
-  remoteServer.on('error', (e) => { log('ERROR', 'remoto: servidor', e); remoteServer = null; });
+  let tries = 0;
+  remoteServer.on('error', (e) => {
+    // al reabrir como administrador, la ventana anterior puede seguir cerrándose con el puerto tomado
+    if (e.code === 'EADDRINUSE' && tries++ < 10) { setTimeout(() => remoteServer && remoteServer.listen(port, '0.0.0.0'), 1500); return; }
+    log('ERROR', 'remoto: servidor', e); remoteServer = null;
+  });
   remoteServer.listen(port, '0.0.0.0');
   if (r.keepAwake !== false) remoteBlocker = powerSaveBlocker.start('prevent-app-suspension');
   log('INFO', `remoto: escuchando en el puerto ${port}`);
@@ -1454,7 +1495,6 @@ function stopTunnel() {
   tunnelUrl = ''; tunnelState = 'apagado';
 }
 app.on('will-quit', () => stopRemote());
-app.whenReady().then(() => { try { startRemote(); } catch (e) { log('ERROR', 'remoto: inicio', e); } });
 
 ipcMain.handle('remote:status', () => {
   const r = readSettings().remote || {};

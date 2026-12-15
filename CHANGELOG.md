@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.20.1
+- Con "Abrir siempre como administrador" activo, la app se vuelve a abrir sola como administrador si partió normal (después de actualizarse, desde el menú Inicio o al prender el PC). Así formatear desde el celular no pide permiso en Windows.
+- Las actualizaciones reinician la app como administrador cuando esa opción está activa.
+- Si la app no está como administrador, formatear desde el celular avisa qué hacer en vez de quedarse esperando el permiso.
+
 ## 1.20.0
 - Control desde el celular: la app levanta su propia página web con clave (⚙ → Control desde el celular). Desde el teléfono se ven los juegos con carátula, se buscan y marcan, se pega la lista del cliente, se elige el pendrive, se formatea, se pasan los juegos con el progreso en vivo y se copia el resumen para WhatsApp. El pedido queda guardado en el PC.
 - Acceso desde cualquier lugar con el túnel gratis de Cloudflare (sin abrir puertos del router), o desde la misma WiFi.

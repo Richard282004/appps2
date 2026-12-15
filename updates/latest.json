@@ -1,6 +1,6 @@
 {
-  "version": "1.20.0",
-  "file": "app-1.20.0.asar",
-  "sha256": "bad28f1dd50c24c18c04c2848c28961613e5491403a4fc6354f58e47de533708",
-  "notes": "Control desde el celular: maneja la app desde una página web con clave (ver y marcar juegos, elegir pendrive, formatear, pasar juegos con progreso en vivo, resumen para WhatsApp). Acceso por WiFi o desde cualquier lugar con túnel de Cloudflare."
+  "version": "1.20.1",
+  "file": "app-1.20.1.asar",
+  "sha256": "42a322c7e14457994a45f958e88e11f1f02730258c3e0ccd1837aafa4296163d",
+  "notes": "La app vuelve a abrir sola como administrador (también después de actualizarse), así formatear desde el celular no pide permiso en Windows."
 }
