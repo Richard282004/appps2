@@ -1,5 +1,9 @@
 # Cambios
 
+## 1.24.0
+- Cuando hay una actualización y no se está pasando ni formateando nada, aparece un aviso grande "Actualización disponible" con la versión, qué trae y una cuenta regresiva de 3 segundos; la app se cierra y se abre sola.
+- Si hay una copia en curso, espera a que termine (y si empieza una justo durante la cuenta, se pospone).
+
 ## 1.23.2
 - Arreglado: al actualizarse sola la app se cerraba y no volvía a abrir (Windows ignoraba el reinicio por la tarea de administrador). Ahora se reabre directo, ya como administrador.
 - Arreglado: si mirabas el pendrive (desde el PC o el celular) mientras se copiaba, la app borraba el juego que se estaba copiando creyendo que era un resto de copia cortada.

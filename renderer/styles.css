@@ -329,3 +329,17 @@ main { grid-template-columns: minmax(0, 1fr) clamp(260px, 28vw, 360px); }
 .fmt-mode input { display: none; }
 .fmt-mode small { color: var(--muted); font-size: 12px; }
 .fmt-mode.on { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(61,123,253,.25); }
+
+/* ---------- aviso grande de actualización ---------- */
+.upd-overlay { z-index: 9999; background: rgba(8,10,14,.82); backdrop-filter: blur(6px); }
+.upd-card { width: min(520px, 92vw); text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 36px 34px 30px; box-shadow: 0 30px 80px rgba(0,0,0,.6); animation: updIn .25s ease-out; }
+@keyframes updIn { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+.upd-icon { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; background: rgba(61,123,253,.15); color: var(--accent); }
+.upd-card h2 { margin: 0; font-size: 28px; }
+.upd-ver { margin-top: 6px; color: var(--accent); font-weight: 600; font-size: 16px; }
+.upd-notes { color: var(--muted); font-size: 14px; margin: 14px 0 0; line-height: 1.45; }
+.upd-notes:empty { display: none; }
+.upd-count { margin: 22px auto 6px; width: 96px; height: 96px; border-radius: 50%; border: 4px solid var(--accent); display: grid; place-items: center; font-size: 46px; font-weight: 700; }
+.upd-count span { display: inline-block; animation: updTick 1s ease-out infinite; }
+@keyframes updTick { from { transform: scale(1.25); opacity: .5; } to { transform: none; opacity: 1; } }
+.upd-sub { color: var(--muted); margin: 8px 0 0; }

@@ -1,6 +1,6 @@
 {
-  "version": "1.23.2",
-  "file": "app-1.23.2.asar",
-  "sha256": "785cb91d036e08424a14beca8b86742eaf5f78df8d45608a1e274172bed54679",
-  "notes": "Arreglado: la app se cerraba sola al actualizarse y no volvía; ya no se borra el juego en curso al mirar el pendrive; formatear reintenta solo."
+  "version": "1.24.0",
+  "file": "app-1.24.0.asar",
+  "sha256": "7d5f26ecd70b7628e1e8d9e64901ea5af470be9c24c999b3c17887399d97d05a",
+  "notes": "Aviso grande de actualización con cuenta regresiva de 3 segundos; nunca durante una copia."
 }

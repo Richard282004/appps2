@@ -1085,10 +1085,20 @@ $('updAction').onclick = async () => {
   if (updState === 'ready') window.api.installUpdate();
   else doDownload();
 };
+let updTimer = null;
 window.api.onAutoUpdate((d) => {
-  if (d.phase === 'download') showBanner(`Actualizando a la versión ${d.version}…`, '…');
-  else showBanner(`Versión ${d.version} lista: la app se reinicia sola en unos segundos`, '…');
-  $('updAction').disabled = true;
+  if (d.phase === 'download') { showBanner(`Descargando la versión ${d.version}…`, '…'); $('updAction').disabled = true; return; }
+  if (d.phase === 'postponed') { clearInterval(updTimer); $('updOverlay').classList.add('hidden'); return; }
+  // aviso grande: "Actualización disponible" con cuenta regresiva y se cierra y abre sola
+  $('updBanner').classList.add('hidden');
+  $('updVer').textContent = `Versión ${d.version}`;
+  $('updNotes').textContent = d.notes || '';
+  let n = d.seconds || 3;
+  const paint = () => { $('updCount').textContent = n; $('updCount2').textContent = n; const sp = $('updCount'); sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = ''; };
+  paint();
+  $('updOverlay').classList.remove('hidden');
+  clearInterval(updTimer);
+  updTimer = setInterval(() => { n = Math.max(0, n - 1); paint(); if (!n) clearInterval(updTimer); }, 1000);
 });
 $('updClose').onclick = () => $('updBanner').classList.add('hidden');
 $('settingsBtn').onclick = async () => {

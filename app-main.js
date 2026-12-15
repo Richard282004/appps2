@@ -1342,7 +1342,7 @@ async function autoSetup() {
 
 // ---------- actualización automática, sin preguntar ----------
 // revisa al abrir y cada 30 min; descarga, espera a que no haya copias ni formateos y se reinicia sola
-let idleTicks = 0, autoUpdating = false;
+let idleTicks = 0, autoUpdating = false, pendingNotes = '';
 async function autoUpdateTick() {
   if (autoUpdating || readSettings().autoUpdate === false) return;
   autoUpdating = true;
@@ -1350,19 +1350,23 @@ async function autoUpdateTick() {
     if (!pendingUpdate) {
       const c = await checkUpdate();
       if (!c.available) return;
+      pendingNotes = c.notes || '';
       log('INFO', `actualización automática: ${c.latest}`);
       try { if (win && !win.isDestroyed()) win.webContents.send('update:auto', { phase: 'download', version: c.latest }); } catch {}
       await downloadUpdate(c.info);
     }
-    // esperar a que esté libre (90 s seguidos sin copiar ni formatear)
+    // esperar a que no se esté pasando ni formateando nada (10 s seguidos libres, por las pausas entre pedidos de la cola)
+    const busy = () => transferring || formatting || remoteJob.running;
     idleTicks = 0;
-    while (idleTicks < 6) {
-      await new Promise((r) => setTimeout(r, 15000));
-      idleTicks = transferring || formatting || remoteJob.running ? 0 : idleTicks + 1;
+    while (idleTicks < 2) {
+      await new Promise((r) => setTimeout(r, 5000));
+      idleTicks = busy() ? 0 : idleTicks + 1;
     }
-    try { if (win && !win.isDestroyed()) win.webContents.send('update:auto', { phase: 'restart', version: pendingUpdate }); } catch {}
+    // aviso grande con cuenta regresiva de 3 segundos, y se reinicia
+    try { if (win && !win.isDestroyed()) win.webContents.send('update:auto', { phase: 'restart', version: pendingUpdate, notes: pendingNotes, seconds: 3 }); } catch {}
     log('INFO', `reiniciando para aplicar ${pendingUpdate}`);
-    await new Promise((r) => setTimeout(r, 3000));
+    await new Promise((r) => setTimeout(r, 3600));
+    if (busy()) { log('INFO', 'actualización pospuesta: empezó una copia'); try { win.webContents.send('update:auto', { phase: 'postponed' }); } catch {} return; }
     await restartApp();
   } catch (err) {
     log('WARN', 'actualización automática', err);
