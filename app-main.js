@@ -577,7 +577,21 @@ ipcMain.handle('disks:format', async (_e, number, expectedSize, rawLabel) => {
   if (transferring) return { error: 'Espera a que termine la copia.' };
   if (formatting) return { error: 'Ya se está formateando un pendrive.' };
   formatting = true;
-  try { return await formatDisk(_e, number, expectedSize, rawLabel); } finally { formatting = false; }
+  try {
+    let r = await formatDisk(_e, number, expectedSize, rawLabel);
+    if (r.error && _e && _e.remote) {
+      // desde el celular el pendrive tiene que quedar listo sí o sí: si el formateo falló y sigue en exFAT, se vacía
+      log('WARN', `formateo remoto falló (${r.error}); probando vaciarlo`);
+      const disk = (await listUsbDisks().catch(() => [])).find((d) => d.number === number);
+      if (disk) {
+        const q = await quickErase(disk).catch((e) => ({ error: e.message }));
+        if (q.ok) r = { ...q, note: `No se pudo formatear (${r.error}), así que se vació: quedó igual de listo para OPL.` };
+        else r = { error: `${r.error} · Tampoco se pudo vaciar: ${q.error}` };
+      }
+    }
+    log(r.error ? 'ERROR' : 'INFO', `resultado formateo: ${r.error || (r.erased ? 'vaciado ' : 'formateado ') + r.root}`);
+    return r;
+  } finally { formatting = false; }
 });
 async function formatDisk(_e, number, expectedSize, rawLabel) {
   const label = String(rawLabel || 'PS2').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 11) || 'PS2';
@@ -591,7 +605,7 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
     const script = path.join(tmp, `opl-format-${Date.now()}.txt`);
     const out = path.join(tmp, `opl-format-${Date.now()}.log`);
     fs.writeFileSync(script, [
-      `select disk ${number}`, 'clean', 'convert mbr', 'create partition primary',
+      `select disk ${number}`, 'attributes disk clear readonly noerr', 'online disk noerr', 'clean', 'convert mbr', 'create partition primary',
       `format fs=exfat label="${label}" quick`, 'assign', 'exit',
     ].join('\r\n'));
     log('INFO', `formateando disco ${number} (${disk.name}, ${disk.size} bytes) como exFAT "${label}"`);
@@ -628,13 +642,14 @@ async function formatDisk(_e, number, expectedSize, rawLabel) {
 
     // comprobar el resultado
     let after = null;
-    for (let i = 0; i < 10 && !after; i++) {
+    for (let i = 0; i < 30 && !after; i++) {
       await new Promise((r) => setTimeout(r, 1000));
       after = (await listUsbDisks()).find((d) => d.number === number && d.fs.some((f) => /exFAT/i.test(f)) && d.letters.length);
     }
     if (!after) {
       log('ERROR', 'formato no verificado', dpLog);
-      return { error: 'Windows no confirmó el formato. Desconecta y vuelve a conectar el pendrive y revisa el registro de errores.' };
+      const why = (dpLog.match(/(DiskPart ha encontrado un error[^\r\n]*|Error del servicio[^\r\n]*|DiskPart has encountered an error[^\r\n]*|Virtual Disk Service error[^\r\n]*|[^\r\n]*(acceso denegado|Access is denied|en uso|in use)[^\r\n]*)/i) || [])[0];
+      return { error: `Windows no confirmó el formato${why ? ': ' + why.trim() : ''}.` };
     }
     const root = `${after.letters[0]}\\`;
     for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
@@ -652,10 +667,13 @@ async function quickErase(disk) {
   if (!fsOk) return { error: 'Este pendrive no está en exFAT y para formatearlo hace falta el permiso de administrador. En el PC: ⚙ → "Abrir siempre como administrador".' };
   const root = `${disk.letters[0]}\\`;
   log('INFO', `vaciando ${root} (exFAT, sin formatear)`);
+  const failed = [];
   for (const name of await fsp.readdir(root)) {
     if (/^(System Volume Information|\$RECYCLE\.BIN)$/i.test(name)) continue;
-    await fsp.rm(path.join(root, name), { recursive: true, force: true });
+    try { await fsp.rm(path.join(root, name), { recursive: true, force: true, maxRetries: 3, retryDelay: 500 }); }
+    catch (e) { failed.push(`${name} (${e.code || e.message})`); }
   }
+  if (failed.length) return { error: `No se pudo borrar: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}. ¿Hay algo abierto del pendrive en el PC?` };
   for (const d of OPL_DIRS) await fsp.mkdir(path.join(root, d), { recursive: true });
   return { ok: true, root, label: disk.labels[0] || '', erased: true };
 }
@@ -670,7 +688,7 @@ const formatScriptPath = () => path.join(formatDir(), 'formatear.ps1');
 const formatReq = () => path.join(app.getPath('userData'), 'format-request.json');
 const formatRes = () => path.join(app.getPath('userData'), 'format-result.json');
 function formatScript() {
-  return `# OPL Transfer formateador v1
+  return `# OPL Transfer formateador v2
 $ErrorActionPreference = 'Stop'
 $req = ${psq(formatReq())}
 $res = ${psq(formatRes())}
@@ -690,7 +708,7 @@ try {
   if ($label.Length -gt 11) { $label = $label.Substring(0, 11) }
   if (-not $label) { $label = 'PS2' }
   $dp = Join-Path $env:TEMP ("opl-dp-" + $n + ".txt")
-  @("select disk $n", 'clean', 'convert mbr', 'create partition primary', "format fs=exfat label=""$label"" quick", 'assign', 'exit') | Set-Content -Path $dp -Encoding ASCII
+  @("select disk $n", 'attributes disk clear readonly noerr', 'online disk noerr', 'clean', 'convert mbr', 'create partition primary', "format fs=exfat label=""$label"" quick", 'assign', 'exit') | Set-Content -Path $dp -Encoding ASCII
   $log = & diskpart.exe /s $dp 2>&1 | Out-String
   Remove-Item -Path $dp -Force -ErrorAction SilentlyContinue
   Done @{ id = $id; ok = $true; log = $log }
@@ -1550,6 +1568,11 @@ async function handleRemote(req, res) {
       return sendJson(res, 200, { ok: true });
     }
     if (p === '/api/disks') return sendJson(res, 200, await call('disks:list'));
+    if (p === '/api/log') {
+      let txt = '';
+      try { txt = fs.readFileSync(logFile(), 'utf8'); } catch {}
+      return sendJson(res, 200, { lines: txt.trim().split('\n').slice(-40).map((l) => l.slice(0, 400)) });
+    }
     if (p === '/api/format' && req.method === 'POST') {
       const { number, size, label } = await readBody(req);
       const r = await call('disks:format', Number(number), Number(size), String(label || 'PS2'));

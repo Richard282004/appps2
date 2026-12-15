@@ -1,6 +1,6 @@
 {
-  "version": "1.22.0",
-  "file": "app-1.22.0.asar",
-  "sha256": "5e71d8b4b32931b46c67320c676c97ad1ba495c2d761fbce54a2326c24a99109",
-  "notes": "Configuración rediseñada por secciones, arreglo de la detección de administrador (formatear sin avisos) y túnel del celular más confiable."
+  "version": "1.22.1",
+  "file": "app-1.22.1.asar",
+  "sha256": "8f0988097d552cf4a842ecd0d5382795144e2d9294574c778dc9fd91c93b429b",
+  "notes": "Formatear desde el celular sí o sí (si falla, vacía el pendrive), motivo exacto del error y registro del PC visible desde el celular."
 }

@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.22.1
+- Formatear desde el celular queda listo sí o sí: si el formateo completo falla y el pendrive sigue en exFAT, se vacía (borra todo y deja las carpetas de OPL).
+- El celular muestra el motivo exacto cuando algo falla, y en la pestaña Pendrive hay un botón "Ver registro" con lo último que pasó en el PC.
+- diskpart quita la protección de solo lectura y pone el disco en línea antes de limpiarlo; se espera más a que Windows monte el pendrive formateado.
+
 ## 1.22.0
 - Configuración rediseñada: menú lateral con secciones separadas (General, Celular, Administrador, PS1, Avanzado), interruptores en vez de casillas y el estado de cada cosa a la vista.
 - Arreglado: la app no detectaba bien cuando corría como administrador (en algunos PC decía "sin permisos" aunque los tuviera), por eso formatear seguía pidiendo permiso.

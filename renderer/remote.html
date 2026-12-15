@@ -119,6 +119,13 @@ pre.wa { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--l
         <div id="disks" class="muted">—</div>
         <label class="f">Nombre (máx. 11) <input type="text" id="fmtLabel" maxlength="11" value="PS2"></label>
         <div class="row"><button class="btn" id="disksBtn">Buscar pendrives USB</button><button class="btn danger" id="fmtBtn" disabled>Formatear</button></div>
+        <p class="muted" id="fmtMsg" style="margin:10px 0 0"></p>
+      </div>
+      <div class="card">
+        <h3>Registro del PC</h3>
+        <p class="muted">Si algo falla, ábrelo y mándale una captura a quien te ayuda.</p>
+        <button class="btn" id="logBtn">Ver registro</button>
+        <pre class="wa hidden" id="logBox" style="font:11px/1.4 ui-monospace,Menlo,monospace;max-height:320px;overflow:auto;margin-top:10px;user-select:text"></pre>
       </div>
       <button class="btn" id="logoutBtn">Cerrar sesión</button>
     </section>
@@ -290,7 +297,7 @@ $('disksBtn').onclick = async () => {
   $('disks').textContent = 'Buscando…';
   const r = await api('/api/disks');
   disks = r.disks || [];
-  $('disks').innerHTML = disks.map((d) => `<button class="drive" data-n="${d.number}"><b>${esc(d.name)}</b> ${d.letters.length ? '(' + esc(d.letters.join(', ')) + ')' : ''}<br><small class="muted">${gb(d.size)} · ${esc(d.fs.join(', ') || 'sin formato')}</small></button>`).join('') || (r.error ? esc(r.error) : 'No hay pendrives USB.');
+  $('disks').innerHTML = disks.map((d) => `<button class="drive" data-n="${d.number}"><b>${esc(d.name)}</b> ${d.letters.length ? '(' + esc(d.letters.join(', ')) + ')' : ''}<br><small class="muted">${gb(d.size)} · ${esc(d.fs.join(', ') || 'sin formato')}</small></button>`).join('') || (r.error ? '✕ ' + esc(r.error) : 'No hay pendrives USB conectados.');
 };
 $('disks').addEventListener('click', (e) => {
   const b = e.target.closest('.drive'); if (!b) return;
@@ -300,11 +307,18 @@ $('disks').addEventListener('click', (e) => {
 });
 $('fmtBtn').onclick = async () => {
   if (!fmtDisk || !confirm(`¿Borrar TODO lo que tiene ${fmtDisk.name} (${gb(fmtDisk.size)})?`)) return;
-  $('fmtBtn').disabled = true; toast('Formateando… puede tardar un poco');
-  const r = await api('/api/format', { number: fmtDisk.number, size: fmtDisk.size, label: $('fmtLabel').value });
-  $('fmtBtn').disabled = false;
-  if (r.error) return toast(r.error, true);
+  $('fmtBtn').disabled = true; $('fmtBtn').textContent = 'Formateando…'; $('fmtMsg').textContent = 'Formateando… puede tardar hasta un minuto.'; $('fmtMsg').style.color = '';
+  const r = await api('/api/format', { number: fmtDisk.number, size: fmtDisk.size, label: $('fmtLabel').value }).catch((e) => ({ error: 'Se cortó la conexión con el PC: ' + e.message }));
+  $('fmtBtn').disabled = false; $('fmtBtn').textContent = 'Formatear';
+  if (r.error) { $('fmtMsg').textContent = '✕ ' + r.error; $('fmtMsg').style.color = 'var(--bad)'; return toast('No se pudo formatear', true); }
+  $('fmtMsg').textContent = '✓ ' + (r.note || (r.erased ? `${r.root} quedó vacío con las carpetas OPL.` : `${r.root} formateado en exFAT con las carpetas OPL.`)); $('fmtMsg').style.color = 'var(--ok)';
+  $('disksBtn').click();
   toast(r.erased ? `Listo: ${r.root} quedó vacío (exFAT) con las carpetas OPL` : `Listo: ${r.root} formateado en exFAT con carpetas OPL`); await loadState(); loadDrives();
+};
+$('logBtn').onclick = async () => {
+  const r = await api('/api/log');
+  $('logBox').textContent = (r.lines || []).map((l) => l.replace(/^\[\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)[^\]]*\]/, '$1')).reverse().join('\n') || 'Vacío';
+  $('logBox').classList.remove('hidden');
 };
 $('logoutBtn').onclick = async () => { await api('/api/logout', {}); showLogin(); };
 
