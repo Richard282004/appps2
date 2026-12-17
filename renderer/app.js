@@ -709,6 +709,19 @@ for (const box of ['libList', 'usbList']) {
     if (!g) return;
     e.preventDefault();
     const r = await window.api.gameMenu(g);
+    if (r && r.del) {
+      const it = library.find((x) => x.path === g.path);
+      const res = await window.api.libraryDelete({ path: g.path, name: g.name, id: g.id });
+      if (!res || res.canceled) return;
+      if (res.error) { toast(res.error, 'err'); return; }
+      library = library.filter((x) => x.path !== g.path);
+      selected.delete(g.path);
+      settings.badGames = (settings.badGames || []).filter((x) => x !== g.path);
+      settings.ps1Pack = (settings.ps1Pack || []).filter((x) => x !== g.path);
+      renderLibrary(); renderUsb(); if (typeof packButton === 'function') packButton();
+      toast(`🗑 ${it ? Catalog.displayName(it.name) : g.name} eliminado del PC (${(res.bytes / 1024 ** 3).toFixed(2)} GB liberados)`, 'ok');
+      return;
+    }
     if (r && r.bad) {
       const set = badSet();
       r.bad === 'add' ? set.add(g.path) : set.delete(g.path);

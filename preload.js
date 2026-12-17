@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   usbInfo: (root) => ipcRenderer.invoke('usb:info', root),
   usbPrepare: (root) => ipcRenderer.invoke('usb:prepare', root),
   usbDelete: (root, game) => ipcRenderer.invoke('usb:delete', root, game),
+  libraryDelete: (item) => ipcRenderer.invoke('library:delete', item),
   startTransfer: (items, root, opts) => ipcRenderer.invoke('transfer:start', items, root, opts),
   cancelTransfer: () => ipcRenderer.invoke('transfer:cancel'),
   downloadCovers: (ids, root) => ipcRenderer.invoke('covers:download', ids, root),

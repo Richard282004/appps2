@@ -1,6 +1,6 @@
 {
-  "version": "1.27.0",
-  "file": "app-1.27.0.asar",
-  "sha256": "b843506d11508e2d3fc765342d157c6ebebc46c3c9cfd36a18b59ceb6d5acfc2",
-  "notes": "Conexión con tu página Inicio: el link de OPL siempre actualizado ahí."
+  "version": "1.28.0",
+  "file": "app-1.28.0.asar",
+  "sha256": "998237ef31f34b692be23fe217570f10758f5e8c049c5639df953066afee6380",
+  "notes": "Eliminar juegos del PC definitivamente (click derecho) y borrar del pendrive sin dejar rastros, sin afectar a los demás juegos."
 }

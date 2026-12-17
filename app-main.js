@@ -13,7 +13,7 @@ const { execFile, spawn } = require('child_process');
 const { pipeline } = require('stream/promises');
 const { Transform } = require('stream');
 const { readGameId, readDiscInfo, idFromName, isDvdImage } = require('./lib/iso');
-const { describeDisc, prepareSingleBin, ps2BinToIso, findKit, kitGameName, kitCover } = require('./lib/ps1');
+const { describeDisc, prepareSingleBin, ps2BinToIso, findKit, kitGameName, kitCover, parseCue } = require('./lib/ps1');
 
 const GAME_EXT = ['.iso'];
 const UNSUPPORTED_EXT = ['.bin', '.cue', '.img', '.mdf', '.nrg', '.cso', '.zip', '.rar', '.7z'];
@@ -448,14 +448,22 @@ ipcMain.handle('transfer:start', async (_e, items, oplRoot, opts = {}) => {
 });
 
 ipcMain.handle('usb:delete', async (_e, oplRoot, game) => {
-  const file = path.join(oplRoot, game.dir, game.file);
   const r = await dialog.showMessageBox(win, {
     type: 'warning', buttons: ['Cancelar', 'Borrar'], defaultId: 0, cancelId: 0,
-    message: `¿Borrar ${game.file} del pendrive?`, detail: 'Se elimina del pendrive (tu copia en el PC no se toca).',
+    message: `¿Borrar ${game.file} del pendrive?`, detail: 'Se elimina del pendrive con su carátula y configuración (tu copia en el PC no se toca).',
   });
   if (r.response !== 1) return false;
-  await fsp.unlink(file);
-  try { await fsp.unlink(path.join(oplRoot, game.dir, 'games.bin')); } catch {}
+  await deleteUsbGame(oplRoot, game);
+  return true;
+});
+
+// borrar un juego del pendrive sin dejar rastros: archivo, restos de copia, y su carátula / configuración / trucos
+// de OPL. Esos últimos van por ID: si otro juego del pendrive usa el mismo ID (un mod del mismo juego), se dejan.
+async function deleteUsbGame(oplRoot, game) {
+  const dir = path.join(oplRoot, game.dir);
+  await fsp.unlink(path.join(dir, game.file)).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+  try { await fsp.unlink(path.join(dir, game.file + '.part')); } catch {}
+  try { await fsp.unlink(path.join(dir, 'games.bin')); } catch {}
   if (game.dir === 'POPS') {
     // PS1: también su lanzador, su entrada en OPL, carátula y carpeta de partidas guardadas
     const base = game.file.replace(/\.VCD$/i, '');
@@ -464,8 +472,62 @@ ipcMain.handle('usb:delete', async (_e, oplRoot, game) => {
     }
     try { await fsp.rm(path.join(oplRoot, 'POPS', base), { recursive: true, force: true }); } catch {}
     await removeConfApp(oplRoot, `mass:/POPS/XX.${base}.ELF`);
+    log('INFO', `borrado del pendrive: POPS\\${game.file}`);
+    return;
   }
-  return true;
+  const id = game.id || (game.file.match(/^(S[A-Z]{3}_\d{3}\.\d{2})\./i) || [])[1];
+  if (!id) return;
+  const stillUsed = ['DVD', 'CD'].some((d) => {
+    try { return fs.readdirSync(path.join(oplRoot, d)).some((f) => f.toUpperCase().startsWith(id.toUpperCase() + '.') && /\.iso$/i.test(f)); } catch { return false; }
+  });
+  if (stillUsed) { log('INFO', `borrado del pendrive: ${game.dir}\\${game.file} (carátula y config. se mantienen: otro juego usa ${id})`); return; }
+  try {
+    for (const f of await fsp.readdir(path.join(oplRoot, 'ART'))) if (f.toUpperCase().startsWith(id.toUpperCase() + '_')) await fsp.unlink(path.join(oplRoot, 'ART', f)).catch(() => {});
+  } catch {}
+  for (const f of [path.join(oplRoot, 'CFG', `${id}.cfg`), path.join(oplRoot, 'CHT', `${id}.cht`)]) { try { await fsp.unlink(f); } catch {} }
+  log('INFO', `borrado del pendrive: ${game.dir}\\${game.file} + carátula/config de ${id}`);
+}
+
+// ---------- borrar un juego del PC, definitivo y sin rastros en la app ----------
+ipcMain.handle('library:delete', async (_e, item) => {
+  if (!item || !item.path || !fs.existsSync(item.path)) return { error: 'El archivo ya no existe.' };
+  const libDir = path.resolve(readSettings().libraryDir || '');
+  if (!path.resolve(item.path).toLowerCase().startsWith(libDir.toLowerCase() + path.sep)) return { error: 'Solo se pueden borrar juegos de tu carpeta de juegos.' };
+  // archivos del juego: el .iso, o el .cue con todos sus .bin
+  let files = [item.path];
+  if (/\.cue$/i.test(item.path)) {
+    try { files = [item.path, ...parseCue(item.path).map((f) => f.path).filter((f) => fs.existsSync(f))]; } catch {}
+  }
+  const bytes = files.reduce((a, f) => { try { return a + fs.statSync(f).size; } catch { return a; } }, 0);
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning', buttons: ['Cancelar', 'Eliminar definitivamente'], defaultId: 0, cancelId: 0,
+    message: `¿Eliminar "${cleanName(item.name)}" del PC?`,
+    detail: `Se borra${files.length > 1 ? `n ${files.length} archivos` : ''} (${(bytes / 1024 ** 3).toFixed(2)} GB) sin pasar por la papelera, junto con su carátula propia, sus marcas y su caché en la app. No se puede deshacer.\n\nLos demás juegos no se tocan, y las carátulas compartidas con otro juego del mismo ID se mantienen.`,
+  });
+  if (r.response !== 1) return { canceled: true };
+  for (const f of files) await fsp.unlink(f).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+  // rastros en la app
+  const low = item.path.toLowerCase();
+  const cache = readJson(cacheFile(), {});
+  let otherSameId = false;
+  for (const [k, v] of Object.entries(cache)) {
+    const kp = k.replace(/^v\d+\|/, '').split('|')[0].toLowerCase();
+    if (kp === low) delete cache[k];
+    else if (item.id && v && v.id === item.id && fs.existsSync(k.replace(/^v\d+\|/, '').split('|')[0])) otherSameId = true;
+  }
+  writeJson(cacheFile(), cache);
+  try { fs.unlinkSync(customCoverPath(fileCoverKey(item.path))); } catch {}
+  if (item.id && !otherSameId) {
+    for (const f of [customCoverPath(item.id), path.join(coverCacheDir(), `${item.id}.jpg`), path.join(coverCacheDir(), `${item.id}.jpg.none`)]) { try { fs.unlinkSync(f); } catch {} }
+  }
+  const st = readSettings();
+  writeJson(settingsFile(), {
+    ...readJson(settingsFile(), {}),
+    badGames: (st.badGames || []).filter((x) => x.toLowerCase() !== low),
+    ps1Pack: (st.ps1Pack || []).filter((x) => x.toLowerCase() !== low),
+  });
+  log('INFO', `eliminado del PC: ${item.path} (${files.length} archivo(s))`);
+  return { ok: true, files: files.length, bytes };
 });
 
 ipcMain.handle('opl:launch', async (_e, exe) => {
@@ -1190,6 +1252,10 @@ ipcMain.handle('game:menu', (e, game) => new Promise((resolve) => {
       try { fs.unlinkSync(customCoverPath(key)); } catch {}
       done({ ok: true, removed: true });
     }) },
+    ...(game.path ? [
+      { type: 'separator' },
+      { label: '🗑 Eliminar del PC (definitivo)…', click: click(() => done({ del: true })) },
+    ] : []),
   ]);
   menu.popup({ window: win, callback: () => setTimeout(() => { if (!clicked) done(null); }, 250) });
 }));
@@ -1728,8 +1794,7 @@ async function handleRemote(req, res) {
       if (!['DVD', 'CD', 'POPS'].includes(dir) || /[\\/]/.test(file || '')) return sendJson(res, 400, { error: 'archivo inválido' });
       const target = path.join(st.oplRoot, dir, file);
       if (!fs.existsSync(target)) return sendJson(res, 404, { error: 'no existe' });
-      await fsp.unlink(target);
-      try { await fsp.unlink(path.join(st.oplRoot, dir, 'games.bin')); } catch {}
+      await deleteUsbGame(st.oplRoot, { dir, file });
       notifyDesktop();
       return sendJson(res, 200, { ok: true });
     }
