@@ -129,7 +129,7 @@ aside { border-left: 1px solid var(--line); padding: 14px; display: flex; flex-d
 .card-g.disabled { opacity: .55; cursor: default; }
 .card-g.disabled:hover { transform: none; }
 
-.usbItem { grid-template-columns: 26px 1fr 16px auto; }
+.usbItem { grid-template-columns: 26px 10px minmax(0, 1fr) auto; }
 .usbItem img, .usbItem .mini { width: 26px; height: 36px; border-radius: 3px; object-fit: cover; background: #252a34; }
 
 .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }

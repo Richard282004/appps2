@@ -1,5 +1,8 @@
 # Cambios
 
+## 1.28.1
+- Arreglado: en "En el pendrive" los nombres de los juegos salían cortados a una letra.
+
 ## 1.28.0
 - Click derecho en un juego → "🗑 Eliminar del PC (definitivo)": borra el archivo (o el .cue con todos sus .bin) sin pasar por la papelera, junto con su carátula propia, sus marcas (no funciona, pack regalo) y su caché en la app. Pide confirmación.
 - Borrar un juego del pendrive ahora lo deja sin rastros: también su carátula, configuración (modos de compatibilidad) y trucos de OPL, y restos de copias cortadas.
